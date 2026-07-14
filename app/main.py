@@ -29,24 +29,29 @@ def pharmacies():
 
 @app.get("/pharmacies/{pharmacy_id}")
 def pharmacy(pharmacy_id: int):
-    pharmacies = {
-        1: {
+    pharmacies = [
+        {
             "id": 1,
             "name": "Ezim Pharmacy",
-            "city": "Makurdi"
+            "city": "Makurdi",
         },
-        2: {
+        {
             "id": 2,
             "name": "Sunny Gold Pharmacy",
-            "city": "Otukpo"
+            "city": "Otukpo",
         },
-        3: {
+        {
             "id": 3,
             "name": "Okeyson Pharmacy",
-            "city": "Adoka"
+            "city": "Adoka",
         }
-    }
-    return pharmacies.get(pharmacy_id, {"error": "Pharmacy not found"})
+    ]
+    for pharmacy in pharmacies:
+        if pharmacy["id"] == pharmacy_id:
+            return pharmacy
+    return {"message": "404 Not Found"}
+    
+
 
 class MedicineOrder(BaseModel):
     medicine_name: str
