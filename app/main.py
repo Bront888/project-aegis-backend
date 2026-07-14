@@ -7,6 +7,26 @@ app = FastAPI()
 def root():
     return {"message": "Project Aegis is running"}
 
+
+pharmacy_profiles = [
+        {
+            "id": 1,
+            "name": "Ezim Pharmacy",
+            "city": "Makurdi",
+        },
+        {
+            "id": 2,
+            "name": "Sunny Gold Pharmacy",
+            "city": "Otukpo",
+        },
+        {
+            "id": 3,
+            "name": "Okeyson Pharmacy",
+            "city": "Adoka",
+        }
+    ]
+
+
 @app.get("/pharmacies")
 def pharmacies():
     return [
@@ -29,27 +49,10 @@ def pharmacies():
 
 @app.get("/pharmacies/{pharmacy_id}")
 def pharmacy(pharmacy_id: int):
-    pharmacies = [
-        {
-            "id": 1,
-            "name": "Ezim Pharmacy",
-            "city": "Makurdi",
-        },
-        {
-            "id": 2,
-            "name": "Sunny Gold Pharmacy",
-            "city": "Otukpo",
-        },
-        {
-            "id": 3,
-            "name": "Okeyson Pharmacy",
-            "city": "Adoka",
-        }
-    ]
     for pharmacy in pharmacies:
         if pharmacy["id"] == pharmacy_id:
             return pharmacy
-    return {"message": "404 Not Found"}
+    return {"message": "Pharmacy not found"}
     
 
 
