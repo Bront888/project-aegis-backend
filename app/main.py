@@ -49,7 +49,7 @@ def pharmacies():
 
 @app.get("/pharmacies/{pharmacy_id}")
 def pharmacy(pharmacy_id: int):
-    for pharmacy in pharmacies:
+    for pharmacy in pharmacy_profiles:
         if pharmacy["id"] == pharmacy_id:
             return pharmacy
     return {"message": "Pharmacy not found"}
@@ -67,3 +67,9 @@ def create_order(order: MedicineOrder):
         "message": "Order received",
         "order": order
     }
+
+
+@app.get("/search")
+def search_pharmacies(city: str):
+    results = [pharmacy for pharmacy in pharmacy_profiles if pharmacy["city"].lower() == city.lower()]
+    return results
