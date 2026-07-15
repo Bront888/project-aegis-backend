@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 app = FastAPI()
@@ -7,6 +7,7 @@ app = FastAPI()
 def root():
     return {"message": "Project Aegis is running"}
 
+#Pharmacy lists
 
 pharmacy_profiles = [
         {
@@ -23,6 +24,11 @@ pharmacy_profiles = [
             "id": 3,
             "name": "Okeyson Pharmacy",
             "city": "Adoka",
+        },
+        {
+            "id": 4,
+            "name": "Gonna's Pharmarcy",
+            "city": "Otukpo"
         }
     ]
 
@@ -52,7 +58,10 @@ def pharmacy(pharmacy_id: int):
     for pharmacy in pharmacy_profiles:
         if pharmacy["id"] == pharmacy_id:
             return pharmacy
-    return {"message": "Pharmacy not found"}
+    raise HTTPException(
+        status_code = 404,
+        detail = "Pharmacy not found"
+        )
     
 
 
@@ -71,5 +80,8 @@ def create_order(order: MedicineOrder):
 
 @app.get("/search")
 def search_pharmacies(city: str):
-    results = [pharmacy for pharmacy in pharmacy_profiles if pharmacy["city"].lower() == city.lower()]
+    results = []
+    for pharmacy in pharmacy_profiles:
+        if pharmacy["city"].lower() == city.lower():
+            results.append(pharmacy)
     return results
