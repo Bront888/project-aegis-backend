@@ -8,7 +8,11 @@ engine = create_engine(DATABASE_URL)
 
 Base.metadata.create_all(engine)
 
-SessionLocal = sessionmaker(engine)
+SessionLocal = sessionmaker(
+    bind=engine,
+    autoflush=False,
+    autocommit=False
+)
 
 print("Database Initialized successfully.")
 print(Base.metadata.tables.keys())

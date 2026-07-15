@@ -1,4 +1,6 @@
 from fastapi import FastAPI, HTTPException
+from app.database import SessionLocal
+from app.models import Order
 from pydantic import BaseModel
 from app import database
 
@@ -62,7 +64,7 @@ def pharmacies():
 def pharmacy(pharmacy_id: int):
     for pharmacy in pharmacy_profiles:
         if pharmacy["id"] == pharmacy_id:
-            return pharmacy
+            return pharmacy_profiles
     raise HTTPException(
         status_code = 404,
         detail = "Pharmacy not found"
@@ -76,9 +78,24 @@ class MedicineOrder(BaseModel):
 
 @app.post("/orders")
 def create_order(order: MedicineOrder):
+    db = SessionLocal()
+    
+    db_order = Order(
+        medicine_name=order.medicine_name,
+        quantity=order.quantity
+    )
+
+    
+    # Here you would typically add the order to the database
+    db.add(db_order)
+    db.commit()
+    db.refresh(db_order)
+
+    db.close()
+    
     return {
         "message": "Order received",
-        "order": order
+        "order": db_order
     }
 
 
