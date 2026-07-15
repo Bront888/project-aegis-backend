@@ -1,11 +1,15 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
+from app import database
+
 
 app = FastAPI()
+
 
 @app.get("/")
 def root():
     return {"message": "Project Aegis is running"}
+
 
 #Pharmacy lists
 
@@ -53,6 +57,7 @@ def pharmacies():
         }
     ]
 
+
 @app.get("/pharmacies/{pharmacy_id}")
 def pharmacy(pharmacy_id: int):
     for pharmacy in pharmacy_profiles:
@@ -62,7 +67,6 @@ def pharmacy(pharmacy_id: int):
         status_code = 404,
         detail = "Pharmacy not found"
         )
-    
 
 
 class MedicineOrder(BaseModel):
@@ -75,6 +79,21 @@ def create_order(order: MedicineOrder):
     return {
         "message": "Order received",
         "order": order
+    }
+
+class UserProfile(BaseModel):
+    name: str
+    age: int
+    gender: str
+    city: str
+    phone_number: int
+
+
+@app.post("/patient-profile")
+def create_patient_profile(user_profile: UserProfile):
+    return {
+        "message": "Patient profile created",
+        "patient": user_profile
     }
 
 
