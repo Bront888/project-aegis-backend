@@ -29,3 +29,20 @@ we'll prioritize:
 - Monitoring
 - Security
 - Performance
+
+
+
+
+
+Project Aegis
+├── FastAPI
+├── SQLAlchemy
+├── PostgreSQL (Supabase)
+├── Alembic
+├── JWT Authentication
+├── Docker
+├── GitHub Actions
+├── Pytest
+├── Clean Architecture
+├── API Documentation
+└── Production Deployment
