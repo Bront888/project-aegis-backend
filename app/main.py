@@ -2,7 +2,6 @@ from fastapi import FastAPI, HTTPException
 from app.database import SessionLocal
 from app.models import Order
 from pydantic import BaseModel
-from app import database
 
 
 app = FastAPI()
@@ -98,6 +97,29 @@ def create_order(order: MedicineOrder):
         "order": db_order
     }
 
+
+@app.get("/orders/")
+def get_orders():
+    db = SessionLocal()
+    orders = db.query(Order).all()
+
+    db.close()
+
+    return orders
+
+@app.get("/orders/{order_id}")
+def get_order(order_id: int):
+    db = SessionLocal()
+    order = db.query(Order).filter(Order.id == order_id).first()
+
+    if order is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Order not found"
+            )   
+    db.close()
+    return order
+    
 
 @app.get("/search")
 def search_pharmacies(city: str):
