@@ -113,10 +113,11 @@ def get_order(order_id: int):
     order = db.query(Order).filter(Order.id == order_id).first()
 
     if order is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Order not found"
-            )   
+        db.close()
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found"
+        )
     db.close()
     return order
     
@@ -128,3 +129,23 @@ def search_pharmacies(city: str):
         if pharmacy["city"].lower() == city.lower():
             results.append(pharmacy)
     return results
+
+
+@app.put("/orders/{order_id}")
+def update_order(order_id: int, order: MedicineOrder):
+    db = SessionLocal()
+    order_to_update = db.query(Order).filter(Order.id == order_id).first()
+
+    if order_to_update is None:
+        db.close()
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found"
+        )
+    
+    order_to_update.medicine_name = order.medicine_name
+    order_to_update.quantity = order.quantity
+    db.commit()
+    db.refresh(order_to_update)
+    db.close()
+    return order_to_update
