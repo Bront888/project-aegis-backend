@@ -81,21 +81,6 @@ def create_order(order: MedicineOrder):
         "order": order
     }
 
-class UserProfile(BaseModel):
-    name: str
-    age: int
-    gender: str
-    city: str
-    phone_number: int
-
-
-@app.post("/patient-profile")
-def create_patient_profile(user_profile: UserProfile):
-    return {
-        "message": "Patient profile created",
-        "patient": user_profile
-    }
-
 
 @app.get("/search")
 def search_pharmacies(city: str):
