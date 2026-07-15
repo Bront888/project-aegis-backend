@@ -1,0 +1,31 @@
+app/
+├── main.py
+├── database.py
+├── models.py
+├── schemas.py
+├── crud.py
+├── routers/
+│   ├── pharmacies.py
+│   ├── orders.py
+│   └── patients.py
+└── services/
+
+
+
+
+
+
+we'll prioritize:
+
+- Clean architecture
+- Proper separation of concerns
+- Type safety
+- Testing
+- Database migrations
+- Authentication
+- Documentation
+- CI/CD
+- Deployment
+- Monitoring
+- Security
+- Performance
