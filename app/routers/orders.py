@@ -3,26 +3,13 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_db
 from app.models import Order
 from app.schemas import MedicineOrder
+from app import crud
 
 router = APIRouter()
 
 @router.post("/orders")
 def create_order(order: MedicineOrder, db: Session = Depends(get_db)):
-    db_order = Order(
-        medicine_name=order.medicine_name,
-        quantity=order.quantity
-    )
-
-    
-    # Here you would typically add the order to the database
-    db.add(db_order)
-    db.commit()
-    db.refresh(db_order)
-    
-    return {
-        "message": "Order received",
-        "order": db_order
-    }
+    return crud.create_order(db=db, order=order)
 
 
 
