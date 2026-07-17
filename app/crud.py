@@ -16,3 +16,37 @@ def create_order(db: Session, order: MedicineOrder, ):
     db.refresh(db_order)
     
     return db_order
+
+
+def get_orders(db: Session):
+    orders = db.query(Order).all()
+
+    return orders
+
+
+def get_order(order_id: int, db: Session):
+    order = db.query(Order).filter(Order.id == order_id).first()
+
+    return order
+
+
+def update_order(order_id: int, order: MedicineOrder, db: Session):
+    order_to_update = db.query(Order).filter(Order.id == order_id).first()
+
+    
+    order_to_update.medicine_name = order.medicine_name
+    order_to_update.quantity = order.quantity
+
+    db.commit()
+    db.refresh(order_to_update)
+    return order_to_update
+
+
+def delete_order(order_id: int, db: Session):
+    order_to_delete = db.query(Order).filter(Order.id == order_id).first()
+    
+    db.delete(order_to_delete)
+    db.commit()
+    # db.close()  # Don't close the session as it's managed by the dependency
+
+    return {"message": "Order deleted successfully"}

@@ -16,7 +16,7 @@ def create_order(order: MedicineOrder, db: Session = Depends(get_db)):
 
 @router.get("/orders")
 def get_orders(db: Session = Depends(get_db)):
-    orders = db.query(Order).all()
+    orders = crud.get_orders(db)
 
     return orders
 
@@ -25,7 +25,7 @@ def get_orders(db: Session = Depends(get_db)):
 
 @router.get("/orders/{order_id}")
 def get_order(order_id: int, db: Session = Depends(get_db)):
-    order = db.query(Order).filter(Order.id == order_id).first()
+    order = crud.get_order(db, order_id)
 
     if order is None:
         raise HTTPException(
@@ -39,18 +39,13 @@ def get_order(order_id: int, db: Session = Depends(get_db)):
 
 @router.put("/orders/{order_id}")
 def update_order(order_id: int, order: MedicineOrder, db: Session = Depends(get_db)):
-    order_to_update = db.query(Order).filter(Order.id == order_id).first()
-
+    order_to_update = crud.update_order(db, order_id)
     if order_to_update is None:
         raise HTTPException(
             status_code=404,
             detail="Order not found"
         )
     
-    order_to_update.medicine_name = order.medicine_name
-    order_to_update.quantity = order.quantity
-    db.commit()
-    db.refresh(order_to_update)
     return order_to_update
 
 
@@ -58,16 +53,11 @@ def update_order(order_id: int, order: MedicineOrder, db: Session = Depends(get_
 
 @router.delete("/orders/{order_id}")
 def delete_order(order_id: int, db: Session = Depends(get_db)):
-    order_to_delete = db.query(Order).filter(Order.id == order_id).first()
-
+    order_to_delete = crud.delete_order(order_id, db)
     if order_to_delete is None:
         raise HTTPException(
             status_code= 404,
             detail= "Order not found"
         )
     
-    db.delete(order_to_delete)
-    db.commit()
-    # db.close()  # Don't close the session as it's managed by the dependency
-
     return {"message": "Order deleted successfully"}
