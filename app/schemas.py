@@ -15,3 +15,11 @@ class OrderResponse(BaseModel):
 
 class MessageResponse(BaseModel):
     message: str
+
+
+class UserCreate(BaseModel):
+    full_name: str
+    email: str
+    phone_number: str
+    password: str
+    role: str  # e.g., 'patient', 'pharmacist', 'courier', 'admin'

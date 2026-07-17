@@ -50,3 +50,6 @@ def delete_order(db: Session, order_id: int):
     # db.close()  # Don't close the session as it's managed by the dependency
 
     return {"message": "Order deleted successfully"}
+
+
+# def create_user(db: Session, user):
