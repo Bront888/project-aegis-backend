@@ -1,8 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.orm import Session
 from app.dependencies import get_db
-from app.models import Order
-from app.schemas import MedicineOrder
+from app.schemas import MedicineOrder, OrderResponse, MessageResponse
 from app import crud
 
 router = APIRouter()
@@ -23,7 +22,7 @@ def get_orders(db: Session = Depends(get_db)):
 
 
 
-@router.get("/orders/{order_id}")
+@router.get("/orders/{order_id}", response_model=OrderResponse)
 def get_order(order_id: int, db: Session = Depends(get_db)):
     order = crud.get_order(db, order_id)
 
@@ -39,7 +38,7 @@ def get_order(order_id: int, db: Session = Depends(get_db)):
 
 @router.put("/orders/{order_id}")
 def update_order(order_id: int, order: MedicineOrder, db: Session = Depends(get_db)):
-    order_to_update = crud.update_order(db, order_id)
+    order_to_update = crud.update_order(db, order_id, order)
     if order_to_update is None:
         raise HTTPException(
             status_code=404,
@@ -51,13 +50,13 @@ def update_order(order_id: int, order: MedicineOrder, db: Session = Depends(get_
 
 
 
-@router.delete("/orders/{order_id}")
+@router.delete("/orders/{order_id}",)
 def delete_order(order_id: int, db: Session = Depends(get_db)):
-    order_to_delete = crud.delete_order(order_id, db)
+    order_to_delete = crud.delete_order(db, order_id)
     if order_to_delete is None:
         raise HTTPException(
             status_code= 404,
             detail= "Order not found"
         )
     
-    return {"message": "Order deleted successfully"}
+    return MessageResponse(message="Order deleted successfully")
