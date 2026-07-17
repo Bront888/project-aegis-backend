@@ -126,4 +126,134 @@ This sprint shifted my mindset from writing endpoints to designing backend syste
 
 
 
-# Sprint 5 -
+# Sprint 5 – Clean Architecture & API Response Contracts
+
+## Objective
+
+Refactor the backend into a cleaner architecture by separating routing, business logic, and database access while introducing proper API response models.
+
+---
+
+## Completed
+
+### CRUD Layer
+- Created a dedicated `crud.py` module.
+- Moved all database operations out of the routers.
+- Implemented reusable CRUD functions for:
+  - Create Order
+  - Get All Orders
+  - Get Single Order
+  - Update Order
+  - Delete Order
+
+### Dependency Injection
+- Created a reusable `get_db()` dependency.
+- Replaced manual `SessionLocal()` creation with `Depends(get_db)`.
+- Centralized database session management.
+
+### Router Refactoring
+- Simplified the order routes to delegate database operations to the CRUD layer.
+- Routers now focus on:
+  - Receiving requests
+  - Calling CRUD functions
+  - Returning responses
+  - Handling HTTP exceptions
+
+### Response Schemas
+Created dedicated response schemas using Pydantic.
+
+- `OrderResponse`
+- `MessageResponse`
+
+Configured ORM compatibility with:
+
+```python
+model_config = ConfigDict(from_attributes=True)
+```
+
+### Response Models
+Added `response_model` to endpoints.
+
+Examples:
+
+- `response_model=OrderResponse`
+- `response_model=list[OrderResponse]`
+- `response_model=MessageResponse`
+
+Benefits:
+- Automatic response validation
+- Response filtering
+- Improved OpenAPI/Swagger documentation
+- Explicit API contracts
+
+### Error Handling
+Maintained consistent `404 Not Found` handling for missing resources.
+
+### Debugging
+Resolved a parameter-order bug in `crud.delete_order()`.
+
+Error encountered:
+
+```text
+AttributeError: 'int' object has no attribute 'query'
+```
+
+Root cause:
+- The CRUD function parameters were declared in a different order from how they were passed by the router, causing the database session and `order_id` to be swapped.
+
+Lesson learned:
+- Ensure function signatures match how arguments are passed.
+- Read the last lines of a traceback first—they usually point directly to the root cause.
+
+---
+
+## Architecture
+
+```
+HTTP Request
+      │
+      ▼
+Router
+      │
+      ▼
+CRUD Layer
+      │
+      ▼
+SQLAlchemy Models
+      │
+      ▼
+Database
+      │
+      ▼
+Response Schema
+      │
+      ▼
+HTTP Response
+```
+
+---
+
+## Lessons Learned
+
+- Routers should coordinate requests, not perform database operations.
+- CRUD functions should remain independent of FastAPI.
+- Dependency Injection makes database session management reusable.
+- Request schemas validate incoming data.
+- Response schemas define the API contract.
+- Database models represent persistent storage.
+- Only expose fields that clients are intended to see.
+- Systematic debugging using tracebacks is faster than guessing.
+
+---
+
+## Outcome
+
+Project Aegis now has a clean, layered backend architecture with:
+
+- Reusable CRUD operations
+- Dependency Injection
+- Clear separation of concerns
+- Dedicated request and response schemas
+- Well-defined API contracts
+
+The backend is now ready for Sprint 6: Authentication.

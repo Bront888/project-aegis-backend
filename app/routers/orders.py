@@ -6,14 +6,14 @@ from app import crud
 
 router = APIRouter()
 
-@router.post("/orders")
+@router.post("/orders", response_model=OrderResponse, status_code=201)
 def create_order(order: MedicineOrder, db: Session = Depends(get_db)):
     return crud.create_order(db=db, order=order)
 
 
 
 
-@router.get("/orders")
+@router.get("/orders", response_model=list[OrderResponse])
 def get_orders(db: Session = Depends(get_db)):
     orders = crud.get_orders(db)
 
@@ -36,7 +36,7 @@ def get_order(order_id: int, db: Session = Depends(get_db)):
 
 
 
-@router.put("/orders/{order_id}")
+@router.put("/orders/{order_id}", response_model=OrderResponse)
 def update_order(order_id: int, order: MedicineOrder, db: Session = Depends(get_db)):
     order_to_update = crud.update_order(db, order_id, order)
     if order_to_update is None:
@@ -50,13 +50,13 @@ def update_order(order_id: int, order: MedicineOrder, db: Session = Depends(get_
 
 
 
-@router.delete("/orders/{order_id}",)
+@router.delete("/orders/{order_id}", response_model=MessageResponse)
 def delete_order(order_id: int, db: Session = Depends(get_db)):
     order_to_delete = crud.delete_order(db, order_id)
     if order_to_delete is None:
         raise HTTPException(
-            status_code= 404,
-            detail= "Order not found"
+            status_code=404,
+            detail="Order not found"
         )
     
     return MessageResponse(message="Order deleted successfully")

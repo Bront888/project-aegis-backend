@@ -24,13 +24,13 @@ def get_orders(db: Session):
     return orders
 
 
-def get_order(order_id: int, db: Session):
+def get_order(db: Session, order_id: int):
     order = db.query(Order).filter(Order.id == order_id).first()
 
     return order
 
 
-def update_order(order_id: int, order: MedicineOrder, db: Session):
+def update_order(db: Session, order_id: int, order: MedicineOrder):
     order_to_update = db.query(Order).filter(Order.id == order_id).first()
 
     
@@ -42,7 +42,7 @@ def update_order(order_id: int, order: MedicineOrder, db: Session):
     return order_to_update
 
 
-def delete_order(order_id: int, db: Session):
+def delete_order(db: Session, order_id: int):
     order_to_delete = db.query(Order).filter(Order.id == order_id).first()
     
     db.delete(order_to_delete)
