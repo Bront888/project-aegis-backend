@@ -12,3 +12,5 @@ app.include_router(pharmacies.router, prefix="/pharmacies")
 @app.get("/")
 def root():
     return {"message": "Project Aegis is running"}
+
+#just don't want to let today go by too
