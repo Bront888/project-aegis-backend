@@ -4,9 +4,9 @@ from app.routers import orders, pharmacies, users
 
 app = FastAPI()
 
-app.include_router(orders.router, prefix="/orders")
-app.include_router(pharmacies.router, prefix="/pharmacies")
-app.include_router(users.router, prefix="/register")
+app.include_router(orders.router)
+app.include_router(pharmacies.router)
+app.include_router(users.router)
 
 
 @app.get("/")

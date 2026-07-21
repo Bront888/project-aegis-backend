@@ -5,20 +5,20 @@ from app.security import hash_password
 
 
 
-def create_user(db: Session, user: UserCreate):
-    hashed = hash_password(user.password)
-    existing_user = db.query(User).filter(User.email == user.email).first()
+def create_user(db: Session, user_data: UserCreate):
+    hashed = hash_password(user_data.password)
+    existing_user = db.query(User).filter(User.email == user_data.email).first()
     
     if existing_user is None :
         return None
     
 
     db_user = User(
-        full_name=user.full_name,
-        email=user.email,
-        phone_number=user.phone_number,
+        full_name=user_data.full_name,
+        email=user_data.email,
+        phone_number=user_data.phone_number,
         hashed_password=hashed,
-        role=user.role
+        role=user_data.role
     )
 
     db.add(db_user)
