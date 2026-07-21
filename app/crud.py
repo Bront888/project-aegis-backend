@@ -1,6 +1,29 @@
-from app.schemas import MedicineOrder
+from app.schemas import UserCreate, MedicineOrder
 from sqlalchemy.orm import Session
-from app.models import Order
+from app.models import User, Order
+from app.security import hash_password
+
+
+
+def create_user(db: Session, user: UserCreate):
+    hashed = hash_password(user.password)
+    existing_user = db.query(User).filter(User.email == user.email).first()
+    
+    if existing_user is None :
+        return None
+    
+
+    db_user = User(
+        full_name=user.full_name,
+        email=user.email,
+        phone_number=user.phone_number,
+        hashed_password=hashed,
+        role=user.role
+    )
+
+    db.add(db_user)
+    db.commit()
+    db.refresh(db_user)
 
 
 def create_order(db: Session, order: MedicineOrder, ):
