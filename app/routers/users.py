@@ -1,4 +1,4 @@
-from app.schemas import UserCreate
+from app.schemas import UserCreate, UserResponse
 from sqlalchemy.orm import Session
 from fastapi import APIRouter, Depends, HTTPException
 from app.dependencies import get_db
@@ -6,7 +6,7 @@ from app import crud
 
 router = APIRouter()
 
-@router.post("/register")
+@router.post("/register", response_model = UserResponse)
 def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
     user = crud.create_user(db=db, user_data=user_data)
 
