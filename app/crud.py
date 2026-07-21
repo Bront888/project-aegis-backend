@@ -6,12 +6,12 @@ from app.security import hash_password
 
 
 def create_user(db: Session, user_data: UserCreate):
-    hashed = hash_password(user_data.password)
     existing_user = db.query(User).filter(User.email == user_data.email).first()
-    
-    if existing_user is None :
+
+    if existing_user is not None:
         return None
-    
+
+    hashed = hash_password(user_data.password)
 
     db_user = User(
         full_name=user_data.full_name,
@@ -24,6 +24,8 @@ def create_user(db: Session, user_data: UserCreate):
     db.add(db_user)
     db.commit()
     db.refresh(db_user)
+
+    return db_user
 
 
 def create_order(db: Session, order: MedicineOrder, ):

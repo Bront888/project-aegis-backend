@@ -257,3 +257,151 @@ Project Aegis now has a clean, layered backend architecture with:
 - Well-defined API contracts
 
 The backend is now ready for Sprint 6: Authentication.
+
+
+
+
+# DEVLOG
+
+## Sprint 6 – Authentication Foundation
+
+**Date:** 2026-07-21
+
+### Objective
+
+Build the foundation of Project Aegis authentication by implementing secure user registration using password hashing, reusable security utilities, and layered architecture.
+
+---
+
+### Completed
+
+#### User Model
+
+Created a SQLAlchemy `User` model with the following fields:
+
+- `id`
+- `full_name`
+- `email` (unique)
+- `phone_number` (unique)
+- `hashed_password`
+- `role`
+
+#### Request & Response Schemas
+
+Created:
+
+- `UserCreate`
+- `UserResponse`
+
+Learned the importance of separating:
+
+- Database models
+- Request schemas
+- Response schemas
+
+Ensured sensitive fields like `hashed_password` are never returned to the client.
+
+#### Security Module
+
+Created `app/security.py` with reusable functions:
+
+- `hash_password()`
+- `verify_password()`
+
+Configured Passlib with bcrypt.
+
+#### User Registration
+
+Implemented `POST /register`.
+
+Registration flow:
+
+1. Receive request.
+2. Validate input.
+3. Check for duplicate email.
+4. Hash password.
+5. Create user.
+6. Save to database.
+7. Return safe response.
+
+#### Duplicate Email Protection
+
+Added duplicate email detection before inserting into the database. Returns `409 Conflict` when an email is already registered.
+
+#### Password Security
+
+Implemented bcrypt password hashing. Verified that:
+
+- Plain-text passwords are never stored.
+- Password hashes differ even when users choose the same password.
+- Password hashes are excluded from API responses.
+
+---
+
+### Architecture Improvements
+
+Continued separation of concerns. Current structure:
+
+```
+Router
+    │
+    ▼
+CRUD
+    │
+    ▼
+Security
+    │
+    ▼
+Database
+```
+
+Responsibilities:
+
+| Layer | Responsibility |
+|-------|-----------------|
+| Router | HTTP layer |
+| CRUD | Database operations |
+| Security | Password hashing & verification |
+| Schemas | Validation |
+| Models | Database structure |
+
+---
+
+### Debugging Experience
+
+Resolved multiple real-world issues, including:
+
+- Passlib/bcrypt compatibility problem.
+- Python package version mismatch.
+- Incorrect CRUD logic for duplicate email detection.
+- Router calling the wrong CRUD function.
+- Parameter mismatch between router and CRUD.
+- Debugging database queries using temporary logging.
+
+Learned to debug by reading tracebacks instead of guessing.
+
+---
+
+### Key Lessons Learned
+
+- Passwords should never be stored directly.
+- Hash passwords before persistence.
+- Use bcrypt for secure password hashing.
+- Salt makes identical passwords produce different hashes.
+- Request schemas and response schemas have different responsibilities.
+- Keep HTTP logic out of the CRUD layer.
+- Design the algorithm before writing code.
+- Dependency versions matter as much as application code.
+
+---
+
+### Status
+
+✅ **Secure user registration completed.**
+
+**Next milestone:**
+
+- User login
+- Password verification
+- JWT authentication
+- Protected endpoints
