@@ -7,12 +7,12 @@ from app import crud
 router = APIRouter()
 
 @router.post("/register")
-def register_user(user: UserCreate, db: Session = Depends(get_db)):
-    user = crud.create_user(db=db, user=user)
+def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
+    user = crud.create_user(db=db, user_data=user_data)
 
     if user is None:
         raise HTTPException(
             status_code=409,
             detail="Email already registered"
         )
-    return crud.create_user(db=db, user=user)
+    return user
