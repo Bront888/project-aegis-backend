@@ -8,6 +8,11 @@ class UserCreate(BaseModel):
     role: str  # e.g., 'patient', 'pharmacist', 'courier', 'admin'
 
 
+class UserLogin(BaseModel):
+    email: str
+    password: str
+
+
 class UserResponse(BaseModel):
     id: int
     full_name: str

@@ -1,7 +1,7 @@
-from app.schemas import UserCreate, MedicineOrder
+from app.schemas import UserCreate, MedicineOrder, UserLogin
 from sqlalchemy.orm import Session
 from app.models import User, Order
-from app.security import hash_password
+from app.security import hash_password, verify_password
 
 
 
@@ -26,6 +26,19 @@ def create_user(db: Session, user_data: UserCreate):
     db.refresh(db_user)
 
     return db_user
+
+
+def authenticate_user(db:Session, login_data: UserLogin):
+    entering_user = db.query(User).filter(User.email == login_data.email).first()
+    if entering_user is None:
+        return None
+    
+
+    if not verify_password(login_data.password,  entering_user.hashed_password):
+        return None
+    
+
+    return entering_user
 
 
 def create_order(db: Session, order: MedicineOrder, ):
