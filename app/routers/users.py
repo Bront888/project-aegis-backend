@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.dependencies import get_db
 from app import crud
 
-router = APIRouter()
+router = APIRouter(prefix="/users", tags=["Users"])
 
 @router.post("/register", response_model = UserResponse)
 def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
