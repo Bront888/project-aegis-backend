@@ -19,11 +19,11 @@ def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=UserResponse)
 def login_user(login_data: UserLogin, db: Session = Depends(get_db)):
-    user = crud.authenticate_user(db=db, login_data=login_data)
+    okay_user = crud.authenticate_user(db=db, login_data=login_data)
 
-    if user is None:
+    if okay_user is None:
         raise HTTPException(status_code=401,
                             detail="Invalid email or password"
                             )
     
-    return user
+    return okay_user
