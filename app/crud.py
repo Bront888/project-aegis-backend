@@ -70,8 +70,9 @@ def get_order(db: Session, order_id: int):
 
 def update_order(db: Session, order_id: int, order: MedicineOrder):
     order_to_update = db.query(Order).filter(Order.id == order_id).first()
+    if order_to_update is None:
+        return None
 
-    
     order_to_update.medicine_name = order.medicine_name
     order_to_update.quantity = order.quantity
 
@@ -82,11 +83,11 @@ def update_order(db: Session, order_id: int, order: MedicineOrder):
 
 def delete_order(db: Session, order_id: int):
     order_to_delete = db.query(Order).filter(Order.id == order_id).first()
-    
+    if order_to_delete is None:
+        return None
+
     db.delete(order_to_delete)
     db.commit()
-    # db.close()  # Don't close the session as it's managed by the dependency
-
     return {"message": "Order deleted successfully"}
 
 

@@ -23,6 +23,16 @@ class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+
+
+class LoginResponse(UserResponse):
+    access_token: str
+    token_type: str
+
+
 class MedicineOrder(BaseModel):
     medicine_name: str
     quantity: int
