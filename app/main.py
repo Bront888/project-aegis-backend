@@ -17,5 +17,3 @@ def root():
 @app.get("/health")
 def health_check():
     return {"status": "healthy"}
-
-#just don't want to let today go by too
