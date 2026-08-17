@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_db
 from app.schemas import MedicineOrder, OrderResponse, MessageResponse
 from app import crud
-from app.security import get_current_active_user
+from app.security import get_current_active_user, require_role
 from app.models import User
 
 router = APIRouter()
@@ -69,3 +69,12 @@ def delete_order(
     if order_to_delete is None:
         raise HTTPException(status_code=404, detail="Order not found")
     return MessageResponse(message="Order deleted successfully")
+
+
+@router.get("/orders/test-pharmacist")
+def test_pharmacist_access(current_user: User = Depends(require_role("pharmacist")),):
+    return {
+        "message": "Pharmacist acces granted",
+        "user": current_user.email,
+        "role": current_user.role
+    }
