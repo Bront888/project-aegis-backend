@@ -20,13 +20,6 @@ def login_user(login_data: UserLogin, db: Session = Depends(get_db)):
     user = crud.authenticate_user(db=db, login_data=login_data)
 
     if user is None:
-        raise HTTPException(status_code=401,
-                            detail="Invalid email or password"
-                            )
-    
-    return user
-
-    if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
@@ -34,6 +27,7 @@ def login_user(login_data: UserLogin, db: Session = Depends(get_db)):
         )
 
     access_token = create_access_token(data={"sub": user.email})
+
     return LoginResponse(
         id=user.id,
         full_name=user.full_name,
