@@ -18,7 +18,6 @@ def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
 @router.post("/login", response_model=LoginResponse)
 def login_user(login_data: UserLogin, db: Session = Depends(get_db)):
     user = crud.authenticate_user(db=db, login_data=login_data)
-<<<<<<< HEAD
 
     if user is None:
         raise HTTPException(status_code=401,
@@ -26,7 +25,7 @@ def login_user(login_data: UserLogin, db: Session = Depends(get_db)):
                             )
     
     return user
-=======
+
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -58,4 +57,3 @@ def token(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 
     access_token = create_access_token(data={"sub": user.email})
     return {"access_token": access_token, "token_type": "bearer"}
->>>>>>> ba0ac1b (Implement user authentication and authorization with JWT, update order handling, and improve environment variable management)
