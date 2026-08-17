@@ -1,8 +1,8 @@
+from app.config import DATABASE_URL
 from sqlalchemy import create_engine
 from app.models import Base
 from sqlalchemy.orm import sessionmaker
 
-DATABASE_URL = "sqlite:///aegis.db"
 
 engine = create_engine(DATABASE_URL)
 
