@@ -14,4 +14,8 @@ app.include_router(pharmacies.router)
 def root():
     return {"message": "Project Aegis is running"}
 
+@app.get("/health")
+def health_check():
+    return {"status": "healthy"}
+
 #just don't want to let today go by too
