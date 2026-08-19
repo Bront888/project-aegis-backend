@@ -1,1 +1,8 @@
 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
+
+
+(.venv) @Bront888 ➜ /workspaces/project-aegis-backend (main) $ alembic upgrade head
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> a9a2337c2f27, create initial tables
+INFO  [alembic.runtime.migration] Running upgrade a9a2337c2f27 -> b622cf28cdd6, add patient_id to orders
