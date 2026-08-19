@@ -1,4 +1,4 @@
-from sqlalchemy import Integer, String
+from sqlalchemy import ForeignKey, Integer, String
 from sqlalchemy.orm import DeclarativeBase, mapped_column
 # from datetime import datetime
 
@@ -11,7 +11,7 @@ class Order(Base):
     __tablename__ = "orders"
 
     id = mapped_column(Integer, primary_key=True)
-    # patient_id = mapped_column(Integer, nullable=False)
+    patient_id = mapped_column(ForeignKey("users.id"), nullable=True)
     # pharmacy_id = mapped_column(Integer, nullable=False)
     medicine_name = mapped_column(String, nullable=False)
     quantity = mapped_column(Integer, nullable=False)

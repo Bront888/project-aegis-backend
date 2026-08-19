@@ -42,6 +42,13 @@ def get_order(
     return order
 
 
+@router.get("/orders/test/pharmacist")
+def test_pharmacist_access(current_user: User = Depends(require_role("pharmacist")),):
+    return {
+        "message": "Pharmacist acces granted",
+        "user": current_user.email,
+        "role": current_user.role
+    }
 
 
 @router.put("/orders/{order_id}", response_model=OrderResponse)
@@ -70,11 +77,3 @@ def delete_order(
         raise HTTPException(status_code=404, detail="Order not found")
     return MessageResponse(message="Order deleted successfully")
 
-
-@router.get("/orders/test-pharmacist")
-def test_pharmacist_access(current_user: User = Depends(require_role("pharmacist")),):
-    return {
-        "message": "Pharmacist acces granted",
-        "user": current_user.email,
-        "role": current_user.role
-    }
