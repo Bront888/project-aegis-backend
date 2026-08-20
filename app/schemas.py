@@ -5,7 +5,6 @@ class UserCreate(BaseModel):
     email: str
     phone_number: str
     password: str
-    role: str  # e.g., 'patient', 'pharmacist', 'courier', 'admin'
 
 
 class UserLogin(BaseModel):
@@ -36,12 +35,14 @@ class LoginResponse(UserResponse):
 class MedicineOrder(BaseModel):
     medicine_name: str
     quantity: int
+    pharmacy_id: int
 
 
 class OrderResponse(BaseModel):
     id: int
     medicine_name: str
     quantity: int
+    status: str
 
     model_config = ConfigDict(from_attributes=True)
 

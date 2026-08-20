@@ -1,6 +1,6 @@
 from app.schemas import UserCreate, MedicineOrder, UserLogin
 from sqlalchemy.orm import Session
-from app.models import User, Order
+from app.models import User, Order, Pharmacy
 from app.security import hash_password, verify_password
 
 
@@ -18,7 +18,8 @@ def create_user(db: Session, user_data: UserCreate):
         email=user_data.email,
         phone_number=user_data.phone_number,
         hashed_password=hashed,
-        role=user_data.role
+        role="patient",  # Default role for new users
+        pharmacy_id=None  # Default to None; can be set later if needed
     )
 
     db.add(db_user)
@@ -42,10 +43,15 @@ def authenticate_user(db:Session, login_data: UserLogin):
 
 
 def create_order(db: Session, order: MedicineOrder, current_user: User):
+    pharmacy = db.query(Pharmacy).filter(Pharmacy.id == order.pharmacy_id).first()
+    if pharmacy is None:
+        return None
+
     db_order = Order(
+        pharmacy_id=order.pharmacy_id,
         patient_id=current_user.id,
         medicine_name=order.medicine_name,
-        quantity=order.quantity
+        quantity=order.quantity,
     )
 
     

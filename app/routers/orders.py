@@ -14,7 +14,12 @@ def create_order(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    return crud.create_order(db=db, order=order, current_user=current_user)
+    created_order = crud.create_order(db=db, order=order, current_user=current_user)
+
+    if created_order is None:
+        raise HTTPException(status_code=404, detail="Pharmacy not found")
+    
+    return created_order
 
 
 
