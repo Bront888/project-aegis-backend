@@ -14,7 +14,7 @@ def create_order(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    return crud.create_order(db=db, order=order)
+    return crud.create_order(db=db, order=order, current_user=current_user)
 
 
 
@@ -24,7 +24,7 @@ def get_orders(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    orders = crud.get_orders(db)
+    orders = crud.get_orders(db, current_user)
     return orders
 
 
@@ -36,19 +36,10 @@ def get_order(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    order = crud.get_order(db, order_id)
+    order = crud.get_order(db, order_id, current_user)
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
     return order
-
-
-@router.get("/orders/test/pharmacist")
-def test_pharmacist_access(current_user: User = Depends(require_role("pharmacist")),):
-    return {
-        "message": "Pharmacist acces granted",
-        "user": current_user.email,
-        "role": current_user.role
-    }
 
 
 @router.put("/orders/{order_id}", response_model=OrderResponse)
@@ -58,7 +49,7 @@ def update_order(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    order_to_update = crud.update_order(db, order_id, order)
+    order_to_update = crud.update_order(db, order_id, order, current_user)
     if order_to_update is None:
         raise HTTPException(status_code=404, detail="Order not found")
     return order_to_update
@@ -72,7 +63,7 @@ def delete_order(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    order_to_delete = crud.delete_order(db, order_id)
+    order_to_delete = crud.delete_order(db, order_id, current_user)
     if order_to_delete is None:
         raise HTTPException(status_code=404, detail="Order not found")
     return MessageResponse(message="Order deleted successfully")

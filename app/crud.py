@@ -41,8 +41,9 @@ def authenticate_user(db:Session, login_data: UserLogin):
     return entering_user
 
 
-def create_order(db: Session, order: MedicineOrder, ):
+def create_order(db: Session, order: MedicineOrder, current_user: User):
     db_order = Order(
+        patient_id=current_user.id,
         medicine_name=order.medicine_name,
         quantity=order.quantity
     )
@@ -56,20 +57,24 @@ def create_order(db: Session, order: MedicineOrder, ):
     return db_order
 
 
-def get_orders(db: Session):
-    orders = db.query(Order).all()
+def get_orders(db: Session, current_user: User):
+    orders = (
+        db.query(Order).filter(Order.patient_id == current_user.id).all()
+        )
 
     return orders
 
 
-def get_order(db: Session, order_id: int):
-    order = db.query(Order).filter(Order.id == order_id).first()
+def get_order(db: Session, order_id: int, current_user: User):
+    order = (
+        db.query(Order).filter(Order.patient_id == current_user.id, Order.id == order_id).first()
+    )
 
     return order
 
 
-def update_order(db: Session, order_id: int, order: MedicineOrder):
-    order_to_update = db.query(Order).filter(Order.id == order_id).first()
+def update_order(db: Session, order_id: int, order: MedicineOrder, current_user: User):
+    order_to_update = db.query(Order).filter(Order.patient_id == current_user.id, Order.id == order_id).first()
     if order_to_update is None:
         return None
 
@@ -81,8 +86,8 @@ def update_order(db: Session, order_id: int, order: MedicineOrder):
     return order_to_update
 
 
-def delete_order(db: Session, order_id: int):
-    order_to_delete = db.query(Order).filter(Order.id == order_id).first()
+def delete_order(db: Session, order_id: int, current_user: User):
+    order_to_delete = db.query(Order).filter(Order.patient_id == current_user.id, Order.id == order_id).first()
     if order_to_delete is None:
         return None
 
