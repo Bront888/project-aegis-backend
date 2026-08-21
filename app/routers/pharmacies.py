@@ -2,9 +2,9 @@ from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
-from app.models import Pharmacy
+from app.models import Pharmacy, User
 from app.schemas import PharmacyCreate, PharmacyResponse
-from app.security import require_role
+from app.security import require_admin
 
 
 router = APIRouter()
@@ -16,7 +16,7 @@ router = APIRouter()
 def create_pharmacy(
     pharmacy_data: PharmacyCreate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role("admin")),
+    current_user: User = Depends(require_admin),
 ):
     pharmacy = Pharmacy(name=pharmacy_data.name, city=pharmacy_data.city)
 

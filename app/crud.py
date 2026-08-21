@@ -64,19 +64,32 @@ def create_order(db: Session, order: MedicineOrder, current_user: User):
 
 
 def get_orders(db: Session, current_user: User):
-    orders = (
-        db.query(Order).filter(Order.patient_id == current_user.id).all()
-        )
+    if current_user.role == "admin":
+        return db.query(Order).all()
 
-    return orders
+    return (
+        db.query(Order)
+        .filter(Order.patient_id == current_user.id)
+        .all()
+    )
 
 
 def get_order(db: Session, order_id: int, current_user: User):
-    order = (
-        db.query(Order).filter(Order.patient_id == current_user.id, Order.id == order_id).first()
-    )
+    if current_user.role == "admin":
+        return (
+            db.query(Order)
+            .filter(Order.id == order_id)
+            .first()
+        )
 
-    return order
+    return (
+        db.query(Order)
+        .filter(
+            Order.patient_id == current_user.id,
+            Order.id == order_id
+        )
+        .first()
+    )
 
 
 def update_order(db: Session, order_id: int, order: MedicineOrder, current_user: User):

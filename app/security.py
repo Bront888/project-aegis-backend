@@ -84,3 +84,21 @@ def require_role(*allowed_roles: str):
             )
         return current_user
     return role_checker
+
+
+def require_patient(
+        current_user: User = Depends(require_role("patient"))
+):
+    return current_user
+
+
+def require_courier(
+        current_user: User = Depends(require_role("courier"))
+):
+    return current_user
+
+
+def require_admin(
+        current_user: User = Depends(require_role("admin"))
+):
+    return current_user

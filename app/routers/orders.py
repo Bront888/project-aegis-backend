@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_db
 from app.schemas import MedicineOrder, OrderResponse, MessageResponse
 from app import crud
-from app.security import get_current_active_user, require_role
+from app.security import get_current_active_user
 from app.models import User
 
 router = APIRouter()
