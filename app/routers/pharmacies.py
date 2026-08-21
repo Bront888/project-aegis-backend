@@ -3,9 +3,28 @@ from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
 from app.models import Pharmacy
+from app.schemas import PharmacyCreate, PharmacyResponse
+from app.security import require_role
 
 
 router = APIRouter()
+
+@router.post("/pharmacies",
+             response_model=PharmacyResponse,
+             status_code=201,
+)
+def create_pharmacy(
+    pharmacy_data: PharmacyCreate,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("admin")),
+):
+    pharmacy = Pharmacy(name=pharmacy_data.name, city=pharmacy_data.city)
+
+    db.add(pharmacy)
+    db.commit()
+    db.refresh(pharmacy)
+
+    return pharmacy
 
 
 @router.get("/pharmacies")

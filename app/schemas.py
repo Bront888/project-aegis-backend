@@ -49,3 +49,16 @@ class OrderResponse(BaseModel):
 
 class MessageResponse(BaseModel):
     message: str
+
+
+class PharmacyCreate(BaseModel):
+    name: str
+    city: str
+
+
+class PharmacyResponse(BaseModel):
+    id: int
+    name: str
+    city: str
+
+    model_config = ConfigDict(from_attributes=True)
