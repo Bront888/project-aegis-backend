@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.orm import Session
 from app.dependencies import get_db
-from app.schemas import MedicineOrder, OrderResponse, MessageResponse
+from app.schemas import MedicineOrder, OrderResponse, OrderTransition, MessageResponse
 from app import crud
 from app.security import get_current_active_user
 from app.models import User
@@ -20,6 +20,34 @@ def create_order(
         raise HTTPException(status_code=404, detail="Pharmacy not found")
     
     return created_order
+
+
+
+
+@router.post("/orders/{order_id}/transition", response_model=OrderResponse)
+def transition_order(
+    order_id: int,
+    transition: OrderTransition,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    result = crud.transition_order(
+        db,
+        order_id,
+        transition.status,
+        current_user,
+    )
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    if result == "invalid_transition":
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid order status transition",
+        )
+
+    return result
 
 
 
@@ -55,8 +83,16 @@ def update_order(
     current_user: User = Depends(get_current_active_user),
 ):
     order_to_update = crud.update_order(db, order_id, order, current_user)
+
     if order_to_update is None:
         raise HTTPException(status_code=404, detail="Order not found")
+
+    if order_to_update == "order_locked":
+        raise HTTPException(
+            status_code=409,
+            detail="Order cannot be updated after processing has started",
+        )
+
     return order_to_update
 
 

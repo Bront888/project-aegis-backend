@@ -49,6 +49,18 @@ Sprint 4 — Authorization & RBAC
 ├── 13 tests
 └── Dependency technical debt
 
+Sprint 5 — Order State Machine
+├── Order lifecycle states
+├── Valid state transitions
+├── Invalid transition protection
+├── Dedicated transition endpoint
+├── Order immutability
+├── Pharmacy immutability
+├── Ownership enforcement
+├── HTTP-level transition tests
+├── 28 tests
+└── Pharmacist/Courier transition authorization deferred
+
 Architecture Evolution
 ├── Router
 ├── Security
@@ -64,4 +76,3 @@ Key Lessons
 └── Testing
 
 Current Status
-└── Sprint 5

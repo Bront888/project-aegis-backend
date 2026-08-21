@@ -2,6 +2,7 @@ from app.schemas import UserCreate, MedicineOrder, UserLogin
 from sqlalchemy.orm import Session
 from app.models import User, Order, Pharmacy
 from app.security import hash_password, verify_password
+from app.order_state import is_valid_transition
 
 
 
@@ -63,6 +64,26 @@ def create_order(db: Session, order: MedicineOrder, current_user: User):
     return db_order
 
 
+def transition_order(db: Session, order_id: int, target_status: str, current_user: User):
+    order = db.query(Order).filter(
+        Order.id == order_id,
+        Order.patient_id == current_user.id,
+    ).first()
+
+    if order is None:
+        return None
+
+    if not is_valid_transition(order.status, target_status):
+        return "invalid_transition"
+
+    order.status = target_status
+
+    db.commit()
+    db.refresh(order)
+
+    return order
+
+
 def get_orders(db: Session, current_user: User):
     if current_user.role == "admin":
         return db.query(Order).all()
@@ -96,6 +117,9 @@ def update_order(db: Session, order_id: int, order: MedicineOrder, current_user:
     order_to_update = db.query(Order).filter(Order.patient_id == current_user.id, Order.id == order_id).first()
     if order_to_update is None:
         return None
+
+    if order_to_update.status != "pending":
+        return "order_locked"
 
     order_to_update.medicine_name = order.medicine_name
     order_to_update.quantity = order.quantity

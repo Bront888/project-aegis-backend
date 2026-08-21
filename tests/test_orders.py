@@ -617,3 +617,259 @@ def test_admin_cannot_delete_another_users_order_through_api(client, db):
     )
 
     assert remaining_order is not None
+
+
+
+def test_patient_can_transition_own_order_to_processing(client, db):
+    patient = User(
+        full_name="Patient",
+        email="transition@example.com",
+        phone_number="08000000003",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    pharmacy = Pharmacy(
+        name="Transition Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, pharmacy])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(pharmacy)
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=2,
+    )
+
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({"sub": patient.email})
+
+    response = client.post(
+        f"/orders/{order.id}/transition",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"status": "processing"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "processing"
+
+
+def test_invalid_order_transition_returns_400(client, db):
+    patient = User(
+        full_name="Patient",
+        email="invalid-transition@example.com",
+        phone_number="08000000004",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    pharmacy = Pharmacy(
+        name="Transition Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, pharmacy])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(pharmacy)
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=2,
+    )
+
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({"sub": patient.email})
+
+    response = client.post(
+        f"/orders/{order.id}/transition",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"status": "delivered"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid order status transition"
+
+
+def test_processing_order_cannot_be_updated(client, db):
+    patient = User(
+        full_name="Patient",
+        email="locked@example.com",
+        phone_number="08000000005",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    pharmacy = Pharmacy(
+        name="Locked Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, pharmacy])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(pharmacy)
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=2,
+        status="processing",
+    )
+
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({"sub": patient.email})
+
+    response = client.put(
+        f"/orders/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "medicine_name": "Amoxicillin",
+            "quantity": 5,
+            "pharmacy_id": pharmacy.id,
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Order cannot be updated after processing has started"
+    )
+
+    db.refresh(order)
+
+    assert order.medicine_name == "Paracetamol"
+    assert order.quantity == 2
+
+
+def test_transition_requires_authentication(client, db):
+    response = client.post(
+        "/orders/999/transition",
+        json={"status": "processing"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_patient_cannot_transition_another_users_order(client, db):
+    patient_one = User(
+        full_name="Patient One",
+        email="transition-owner@example.com",
+        phone_number="08000000006",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    patient_two = User(
+        full_name="Patient Two",
+        email="transition-other@example.com",
+        phone_number="08000000007",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    pharmacy = Pharmacy(
+        name="Ownership Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient_one, patient_two, pharmacy])
+    db.commit()
+    db.refresh(patient_one)
+    db.refresh(patient_two)
+    db.refresh(pharmacy)
+
+    order = Order(
+        patient_id=patient_one.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=2,
+    )
+
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({"sub": patient_two.email})
+
+    response = client.post(
+        f"/orders/{order.id}/transition",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"status": "processing"},
+    )
+
+    assert response.status_code == 404
+
+
+
+def test_patient_cannot_change_order_pharmacy(client, db):
+    patient = User(
+        full_name="Patient",
+        email="pharmacy-lock@example.com",
+        phone_number="08000000008",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    pharmacy_one = Pharmacy(
+        name="Original Pharmacy",
+        city="Lagos",
+    )
+
+    pharmacy_two = Pharmacy(
+        name="New Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, pharmacy_one, pharmacy_two])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(pharmacy_one)
+    db.refresh(pharmacy_two)
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy_one.id,
+        medicine_name="Paracetamol",
+        quantity=2,
+    )
+
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({"sub": patient.email})
+
+    response = client.put(
+        f"/orders/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "medicine_name": "Amoxicillin",
+            "quantity": 5,
+            "pharmacy_id": pharmacy_two.id,
+        },
+    )
+
+    assert response.status_code == 200
+
+    db.refresh(order)
+
+    assert order.pharmacy_id == pharmacy_one.id
+    assert order.medicine_name == "Amoxicillin"
+    assert order.quantity == 5

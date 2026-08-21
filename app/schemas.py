@@ -47,6 +47,10 @@ class OrderResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class OrderTransition(BaseModel):
+    status: str
+
+
 class MessageResponse(BaseModel):
     message: str
 
