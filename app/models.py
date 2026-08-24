@@ -1,6 +1,6 @@
-from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy import Date, ForeignKey, Integer, String
 from sqlalchemy.orm import DeclarativeBase, mapped_column
-# from datetime import datetime
+from datetime import date
 
 
 class Base(DeclarativeBase):
@@ -37,7 +37,55 @@ class User(Base):
     full_name = mapped_column(String, nullable=False)
     email = mapped_column(String, nullable=False, unique=True)
     phone_number = mapped_column(String, nullable=False, unique=True)
+    date_of_birth = mapped_column(Date, nullable=True)
+    residential_address = mapped_column(String, nullable=True)
+    profile_picture = mapped_column(String, nullable=True)
     hashed_password = mapped_column(String, nullable=False)
     role = mapped_column(String, nullable=False) # e.g., 'patient', 'pharmacist', 'courier', 'admin'
     pharmacy_id = mapped_column(ForeignKey("pharmacies.id"), nullable=True)
     # created_at = mapped_column(datetime, nullable=False, default=datetime.utcnow)
+
+
+class PharmacistProfile(Base):
+    __tablename__ = "pharmacist_profiles"
+
+    id = mapped_column(Integer, primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), unique=True, nullable=False)
+    pcn_number = mapped_column(String, nullable=False, unique=True)
+    license_number = mapped_column(String, nullable=False, unique=True)
+    license_expiry_date = mapped_column(Date, nullable=False)
+    professional_document = mapped_column(String, nullable=False)
+    government_id_type = mapped_column(String, nullable=False)
+    government_id_number = mapped_column(String, nullable=False)
+    government_id_document = mapped_column(String, nullable=False)
+    pharmacy_id = mapped_column(ForeignKey("pharmacies.id"), nullable=False)
+    professional_position = mapped_column(String, nullable=False)
+    emergency_contact_name = mapped_column(String, nullable=False)
+    emergency_contact_relationship = mapped_column(String, nullable=False)
+    emergency_contact_phone = mapped_column(String, nullable=False)
+    verification_status = mapped_column(String, nullable=False, server_default='pending')
+
+
+class CourierProfile(Base):
+    __tablename__ = "courier_profiles"
+
+    id = mapped_column(Integer, primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), unique=True, nullable=False)
+    government_id_type = mapped_column(String, nullable=False)
+    government_id_number = mapped_column(String, nullable=False)
+    government_id_document = mapped_column(String, nullable=False)
+    profile_document = mapped_column(String, nullable=False)
+    vehicle_type = mapped_column(String, nullable=False)
+    vehicle_registration_number = mapped_column(String, nullable=False)
+    driver_license_number = mapped_column(String, nullable=False, unique=True)
+    driver_license_expiry_date = mapped_column(Date, nullable=False)
+    driver_license_document = mapped_column(String, nullable=False)
+    delivery_coverage_area = mapped_column(String, nullable=False)
+    emergency_contact_name = mapped_column(String, nullable=False)
+    emergency_contact_relationship = mapped_column(String, nullable=False)
+    emergency_contact_phone = mapped_column(String, nullable=False)
+    verification_status = mapped_column(
+        String,
+        nullable=False,
+        server_default="pending"
+    )

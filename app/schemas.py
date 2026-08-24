@@ -1,4 +1,5 @@
 from pydantic import BaseModel, ConfigDict
+from datetime import date
 
 class UserCreate(BaseModel):
     full_name: str
@@ -66,3 +67,48 @@ class PharmacyResponse(BaseModel):
     city: str
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PharmacistCreate(BaseModel):
+    full_name: str
+    email: str
+    phone_number: str
+    password: str
+    date_of_birth: date
+    residential_address: str
+    profile_picture: str | None = None
+    pcn_number: str
+    license_number: str
+    license_expiry_date: date
+    professional_document: str
+    government_id_type: str
+    government_id_number: str
+    government_id_document: str
+    pharmacy_id: int
+    professional_position: str
+    emergency_contact_name: str
+    emergency_contact_relationship: str
+    emergency_contact_phone: str
+
+
+class CourierCreate(BaseModel):
+    full_name: str
+    email: str
+    phone_number: str
+    password: str
+    date_of_birth: date
+    residential_address: str
+    profile_picture: str | None = None
+    government_id_type: str
+    government_id_number: str
+    government_id_document: str
+    profile_document: str
+    vehicle_type: str
+    vehicle_registration_number: str
+    driver_license_number: str
+    driver_license_expiry_date: date
+    driver_license_document: str
+    delivery_coverage_area: str
+    emergency_contact_name: str
+    emergency_contact_relationship: str
+    emergency_contact_phone: str
