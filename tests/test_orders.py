@@ -1,8 +1,8 @@
 from app.crud import get_orders, get_order, update_order, delete_order
-from app.models import User, Order, Pharmacy
+from app.models import User, Order, Pharmacy, PharmacistProfile, CourierProfile
 from app.schemas import MedicineOrder
 from app.security import create_access_token
-
+from datetime import date
 
 def test_admin_can_list_all_orders(db):
     patient = User(
@@ -302,7 +302,9 @@ def test_patient_cannot_create_pharmacy(client, db):
     db.commit()
     db.refresh(patient)
 
-    token = create_access_token({"sub": patient.email})
+    token = create_access_token({
+        "sub": patient.email,
+        "role": patient.role,})
 
     response = client.post(
         "/pharmacies",
@@ -330,7 +332,9 @@ def test_admin_can_create_pharmacy(client, db):
     db.commit()
     db.refresh(admin)
 
-    token = create_access_token({"sub": admin.email})
+    token = create_access_token({"sub": admin.email,
+                                 "role": admin.role
+                                 })
 
     response = client.post(
         "/pharmacies",
@@ -375,7 +379,10 @@ def test_patient_can_list_own_orders_through_api(client, db):
     db.add(order)
     db.commit()
 
-    token = create_access_token({"sub": patient.email})
+    token = create_access_token({
+        "sub": patient.email,
+        "role": patient.role
+    })
 
     response = client.get(
         "/orders",
@@ -427,7 +434,10 @@ def test_patient_cannot_view_another_users_order_through_api(client, db):
     db.commit()
     db.refresh(order)
 
-    token = create_access_token({"sub": patient_one.email})
+    token = create_access_token({
+        "sub": patient_one.email,
+        "role": patient_one.role
+    })
 
     response = client.get(
         f"/orders/{order.id}",
@@ -483,7 +493,7 @@ def test_admin_can_list_all_orders_through_api(client, db):
     db.add_all([order_one, order_two])
     db.commit()
 
-    token = create_access_token({"sub": admin.email})
+    token = create_access_token({"sub": admin.email, "role": admin.role})
 
     response = client.get(
         "/orders",
@@ -541,7 +551,7 @@ def test_admin_cannot_update_another_users_order_through_api(client, db):
     db.commit()
     db.refresh(order)
 
-    token = create_access_token({"sub": admin.email})
+    token = create_access_token({"sub": admin.email, "role": admin.role})
 
     response = client.put(
         f"/orders/{order.id}",
@@ -601,7 +611,7 @@ def test_admin_cannot_delete_another_users_order_through_api(client, db):
     db.commit()
     db.refresh(order)
 
-    token = create_access_token({"sub": admin.email})
+    token = create_access_token({"sub": admin.email, "role": admin.role})
 
     response = client.delete(
         f"/orders/{order.id}",
@@ -650,7 +660,7 @@ def test_patient_can_transition_own_order_to_processing(client, db):
     db.commit()
     db.refresh(order)
 
-    token = create_access_token({"sub": patient.email})
+    token = create_access_token({"sub": patient.email, "role": patient.role})
 
     response = client.post(
         f"/orders/{order.id}/transition",
@@ -692,7 +702,7 @@ def test_invalid_order_transition_returns_400(client, db):
     db.commit()
     db.refresh(order)
 
-    token = create_access_token({"sub": patient.email})
+    token = create_access_token({"sub": patient.email, "role": patient.role})
 
     response = client.post(
         f"/orders/{order.id}/transition",
@@ -735,7 +745,7 @@ def test_processing_order_cannot_be_updated(client, db):
     db.commit()
     db.refresh(order)
 
-    token = create_access_token({"sub": patient.email})
+    token = create_access_token({"sub": patient.email, "role": patient.role})
 
     response = client.put(
         f"/orders/{order.id}",
@@ -806,7 +816,7 @@ def test_patient_cannot_transition_another_users_order(client, db):
     db.commit()
     db.refresh(order)
 
-    token = create_access_token({"sub": patient_two.email})
+    token = create_access_token({"sub": patient_two.email, "role": patient_two.role})
 
     response = client.post(
         f"/orders/{order.id}/transition",
@@ -854,7 +864,7 @@ def test_patient_cannot_change_order_pharmacy(client, db):
     db.commit()
     db.refresh(order)
 
-    token = create_access_token({"sub": patient.email})
+    token = create_access_token({"sub": patient.email, "role": patient.role})
 
     response = client.put(
         f"/orders/{order.id}",
@@ -873,3 +883,410 @@ def test_patient_cannot_change_order_pharmacy(client, db):
     assert order.pharmacy_id == pharmacy_one.id
     assert order.medicine_name == "Amoxicillin"
     assert order.quantity == 5
+
+
+def test_patient_cannot_review_order(client, db):
+    patient = User(
+        full_name="Review Patient",
+        email="review.patient@example.com",
+        phone_number="08000000025",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    pharmacy = Pharmacy(
+        name="Review Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, pharmacy])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(pharmacy)
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=2,
+    )
+
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": patient.email,
+        "role": patient.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/review",
+        json={"status": "processing"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_courier_cannot_review_order(client, db):
+    courier = User(
+        full_name="Review Courier",
+        email="review.courier@example.com",
+        phone_number="08000000026",
+        hashed_password="hashed",
+        role="courier",
+    )
+
+    pharmacy = Pharmacy(
+        name="Courier Review Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([courier, pharmacy])
+    db.commit()
+    db.refresh(courier)
+    db.refresh(pharmacy)
+
+    order = Order(
+        patient_id=courier.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Amoxicillin",
+        quantity=1,
+    )
+
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": courier.email,
+        "role": courier.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/review",
+        json={"status": "processing"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_pharmacist_can_review_order_from_own_pharmacy(client, db):
+    patient = User(
+        full_name="Review Patient",
+        email="review.success.patient@example.com",
+        phone_number="08000000027",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    pharmacist = User(
+        full_name="Review Pharmacist",
+        email="review.success.pharmacist@example.com",
+        phone_number="08000000028",
+        hashed_password="hashed",
+        role="pharmacist",
+    )
+
+    pharmacy = Pharmacy(
+        name="Aegis Review Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, pharmacist, pharmacy])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(pharmacist)
+    db.refresh(pharmacy)
+
+    pharmacist.pharmacy_id = pharmacy.id
+
+    profile = PharmacistProfile(
+        user_id=pharmacist.id,
+        pcn_number="PCN-REVIEW-001",
+        license_number="LIC-REVIEW-001",
+        license_expiry_date=date(2028, 12, 31),
+        professional_document="professional.pdf",
+        government_id_type="NIN",
+        government_id_number="12345678923",
+        government_id_document="nin.pdf",
+        pharmacy_id=pharmacy.id,
+        professional_position="Pharmacist",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000028",
+        verification_status="verified",
+    )
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=2,
+        status="pending",
+    )
+
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": pharmacist.email,
+        "role": pharmacist.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/review",
+        json={"status": "processing"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == order.id
+    assert response.json()["status"] == "processing"
+
+
+def test_pharmacist_cannot_review_order_from_another_pharmacy(client, db):
+    patient = User(
+        full_name="Isolation Patient",
+        email="isolation.patient@example.com",
+        phone_number="08000000029",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    pharmacist = User(
+        full_name="Isolation Pharmacist",
+        email="isolation.pharmacist@example.com",
+        phone_number="08000000030",
+        hashed_password="hashed",
+        role="pharmacist",
+    )
+
+    pharmacy_a = Pharmacy(
+        name="Pharmacy A",
+        city="Lagos",
+    )
+
+    pharmacy_b = Pharmacy(
+        name="Pharmacy B",
+        city="Lagos",
+    )
+
+    db.add_all([
+        patient,
+        pharmacist,
+        pharmacy_a,
+        pharmacy_b,
+    ])
+    db.commit()
+
+    db.refresh(patient)
+    db.refresh(pharmacist)
+    db.refresh(pharmacy_a)
+    db.refresh(pharmacy_b)
+
+    pharmacist.pharmacy_id = pharmacy_a.id
+
+    profile = PharmacistProfile(
+        user_id=pharmacist.id,
+        pcn_number="PCN-ISOLATION-001",
+        license_number="LIC-ISOLATION-001",
+        license_expiry_date=date(2028, 12, 31),
+        professional_document="professional.pdf",
+        government_id_type="NIN",
+        government_id_number="12345678924",
+        government_id_document="nin.pdf",
+        pharmacy_id=pharmacy_a.id,
+        professional_position="Pharmacist",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000030",
+        verification_status="verified",
+    )
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy_b.id,
+        medicine_name="Amoxicillin",
+        quantity=1,
+        status="pending",
+    )
+
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": pharmacist.email,
+        "role": pharmacist.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/review",
+        json={"status": "processing"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+
+    db.refresh(order)
+    assert order.status == "pending"
+
+def test_pharmacist_can_reject_order_from_own_pharmacy(client, db):
+    patient = User(
+        full_name="Reject Patient",
+        email="reject.patient@example.com",
+        phone_number="08000000031",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    pharmacist = User(
+        full_name="Reject Pharmacist",
+        email="reject.pharmacist@example.com",
+        phone_number="08000000032",
+        hashed_password="hashed",
+        role="pharmacist",
+    )
+
+    pharmacy = Pharmacy(
+        name="Aegis Rejection Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, pharmacist, pharmacy])
+    db.commit()
+
+    db.refresh(patient)
+    db.refresh(pharmacist)
+    db.refresh(pharmacy)
+
+    pharmacist.pharmacy_id = pharmacy.id
+
+    profile = PharmacistProfile(
+        user_id=pharmacist.id,
+        pcn_number="PCN-REJECT-001",
+        license_number="LIC-REJECT-001",
+        license_expiry_date=date(2028, 12, 31),
+        professional_document="professional.pdf",
+        government_id_type="NIN",
+        government_id_number="12345678925",
+        government_id_document="nin.pdf",
+        pharmacy_id=pharmacy.id,
+        professional_position="Pharmacist",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000032",
+        verification_status="verified",
+    )
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Amoxicillin",
+        quantity=1,
+        status="pending",
+    )
+
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": pharmacist.email,
+        "role": pharmacist.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/review",
+        json={"status": "rejected"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == order.id
+    assert response.json()["status"] == "rejected"
+
+    db.refresh(order)
+    assert order.status == "rejected"
+
+
+def test_pharmacist_cannot_review_already_processed_order(client, db):
+    patient = User(
+        full_name="Locked Order Patient",
+        email="locked.patient@example.com",
+        phone_number="08000000033",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    pharmacist = User(
+        full_name="Locked Order Pharmacist",
+        email="locked.pharmacist@example.com",
+        phone_number="08000000034",
+        hashed_password="hashed",
+        role="pharmacist",
+    )
+
+    pharmacy = Pharmacy(
+        name="Locked Order Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, pharmacist, pharmacy])
+    db.commit()
+
+    db.refresh(patient)
+    db.refresh(pharmacist)
+    db.refresh(pharmacy)
+
+    pharmacist.pharmacy_id = pharmacy.id
+
+    profile = PharmacistProfile(
+        user_id=pharmacist.id,
+        pcn_number="PCN-LOCKED-001",
+        license_number="LIC-LOCKED-001",
+        license_expiry_date=date(2028, 12, 31),
+        professional_document="professional.pdf",
+        government_id_type="NIN",
+        government_id_number="12345678926",
+        government_id_document="nin.pdf",
+        pharmacy_id=pharmacy.id,
+        professional_position="Pharmacist",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000034",
+        verification_status="verified",
+    )
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=2,
+        status="processing",
+    )
+
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": pharmacist.email,
+        "role": pharmacist.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/review",
+        json={"status": "rejected"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Order has already been reviewed"
+
+    db.refresh(order)
+    assert order.status == "processing"

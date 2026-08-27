@@ -3,7 +3,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from app.dependencies import get_db
 from app import crud
-from app.schemas import UserCreate, UserResponse, UserLogin, LoginResponse, Token
+from app.schemas import UserCreate, UserResponse, UserLogin, LoginResponse, Token, PharmacistCreate, CourierCreate
 from app.security import create_access_token
 
 router = APIRouter(prefix="/users", tags=["Users"])
@@ -13,6 +13,48 @@ def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
     user = crud.create_user(db=db, user_data=user_data)
     if user is None:
         raise HTTPException(status_code=409, detail="Email already registered")
+    return user
+
+@router.post("/register/pharmacist", response_model=UserResponse, status_code=201)
+def register_pharmacist(
+    pharmacist_data: PharmacistCreate,
+    db: Session = Depends(get_db),
+):
+    user = crud.create_pharmacist(
+        db=db,
+        pharmacist_data=pharmacist_data,
+    )
+
+    if user == "pharmacy_not_found":
+        raise HTTPException(
+            status_code=404,
+            detail="Pharmacy not found",
+        )
+
+    if user == "user_or_profile_exists":
+        raise HTTPException(
+            status_code=409,
+            detail="User or professional credentials already registered",
+        )
+
+    return user
+
+@router.post("/register/courier", response_model=UserResponse, status_code=201)
+def register_courier(
+    courier_data: CourierCreate,
+    db: Session = Depends(get_db),
+):
+    user = crud.create_courier(
+        db=db,
+        courier_data=courier_data,
+    )
+
+    if user == "user_or_profile_exists":
+        raise HTTPException(
+            status_code=409,
+            detail="User or professional credentials already registered",
+        )
+
     return user
 
 @router.post("/login", response_model=LoginResponse)
@@ -26,7 +68,12 @@ def login_user(login_data: UserLogin, db: Session = Depends(get_db)):
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    access_token = create_access_token(data={"sub": user.email})
+    access_token = create_access_token(
+        data={
+        "sub": user.email,
+        "role": user.role,
+        }
+    )
 
     return LoginResponse(
         id=user.id,
@@ -49,5 +96,10 @@ def token(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    access_token = create_access_token(data={"sub": user.email})
+    access_token = create_access_token(
+        data={
+        "sub": user.email,
+        "role": user.role,
+        }
+    )
     return {"access_token": access_token, "token_type": "bearer"}

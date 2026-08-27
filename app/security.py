@@ -49,10 +49,16 @@ def decode_access_token(token: str) -> dict:
         ) from exc
 
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+def get_current_user(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> User:
     payload = decode_access_token(token)
+
     email: str | None = payload.get("sub")
-    if email is None:
+    role: str | None = payload.get("role")
+
+    if email is None or role is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
@@ -60,12 +66,21 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         )
 
     user = db.query(User).filter(User.email == email).first()
+
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    if user.role != role:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     return user
 
 
@@ -94,6 +109,12 @@ def require_patient(
 
 def require_courier(
         current_user: User = Depends(require_role("courier"))
+):
+    return current_user
+
+
+def require_pharmacist(
+    current_user: User = Depends(require_role("pharmacist"))
 ):
     return current_user
 

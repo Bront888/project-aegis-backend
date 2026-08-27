@@ -11,6 +11,7 @@ class UserCreate(BaseModel):
 class UserLogin(BaseModel):
     email: str
     password: str
+    role: str
 
 
 class UserResponse(BaseModel):

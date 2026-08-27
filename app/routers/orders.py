@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_db
 from app.schemas import MedicineOrder, OrderResponse, OrderTransition, MessageResponse
 from app import crud
-from app.security import get_current_active_user
+from app.security import get_current_active_user, require_pharmacist
 from app.models import User
 
 router = APIRouter()
@@ -50,6 +50,39 @@ def transition_order(
     return result
 
 
+@router.post("/orders/{order_id}/review", response_model=OrderResponse)
+def review_order(
+    order_id: int,
+    transition: OrderTransition,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_pharmacist),
+):
+    result = crud.review_order(
+        db,
+        order_id,
+        transition.status,
+        current_user,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found",
+        )
+
+    if result == "order_not_pending":
+        raise HTTPException(
+            status_code=409,
+            detail="Order has already been reviewed",
+        )
+
+    if result == "invalid_transition":
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid order status transition",
+        )
+
+    return result
 
 
 @router.get("/orders", response_model=list[OrderResponse])
