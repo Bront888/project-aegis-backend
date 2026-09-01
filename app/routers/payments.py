@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
-from app.schemas import PaymentCreate, PaymentResponse
+from app.schemas import PaymentCreate, PaymentResponse, OrderTransition
 from app import payment_crud
 from app.security import get_current_active_user
 from app.models import User
@@ -48,6 +48,12 @@ def create_payment(
             detail="Payment already exists for this order",
         )
 
+    if result == "idempotency_key_conflict":
+        raise HTTPException(
+            status_code=409,
+            detail="Idempotency key already belongs to another payment",
+        )
+
     return result
 
 
@@ -76,6 +82,50 @@ def get_payment(
         raise HTTPException(
             status_code=403,
             detail="Not authorized to view this payment",
+        )
+
+    return result
+
+
+@router.post(
+    "/payments/orders/{order_id}/transition",
+    response_model=PaymentResponse,
+)
+def transition_payment(
+    order_id: int,
+    transition: OrderTransition,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    result = payment_crud.transition_payment(
+        db=db,
+        order_id=order_id,
+        target_status=transition.status,
+        current_user=current_user,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found",
+        )
+
+    if result == "forbidden":
+        raise HTTPException(
+            status_code=403,
+            detail="Not authorized to transition this payment",
+        )
+
+    if result == "payment_not_found":
+        raise HTTPException(
+            status_code=404,
+            detail="Payment not found",
+        )
+
+    if result == "invalid_transition":
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid payment status transition",
         )
 
     return result
