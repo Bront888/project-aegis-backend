@@ -75,4 +75,43 @@ Key Lessons
 ├── Authorization
 └── Testing
 
-Current Status
+
+## Sprint 6.5 — Courier & Delivery Operations
+
+**Status:** ✅ Complete  
+**Date:** September 1, 2026
+
+### Objective
+
+Extend the Aegis order lifecycle with secure courier delivery operations, including courier ownership, delivery assignment, pickup/start-delivery, and delivery completion.
+
+### Implemented
+
+- Added `courier_id` to the `Order` model.
+- Added a foreign key from `orders.courier_id` to `users.id`.
+- Created an Alembic migration for courier ownership.
+- Added SQLite-compatible batch migration handling.
+- Added courier assignment functionality.
+- Added verified courier authorization for delivery operations.
+- Added `require_verified_courier()` security dependency.
+- Added courier start-delivery operation.
+- Added courier delivery completion operation.
+- Enforced courier ownership of assigned orders.
+- Prevented one courier from operating on another courier's delivery.
+- Prevented unverified couriers from performing delivery operations.
+- Prevented patients and pharmacists from performing courier delivery operations.
+- Enforced valid order state transitions.
+- Preserved `delivered` as a terminal order state.
+
+### Courier Delivery Lifecycle
+
+```text
+READY_FOR_DELIVERY
+        │
+        │ Verified courier assigned
+        ▼
+OUT_FOR_DELIVERY
+        │
+        │ Assigned courier completes delivery
+        ▼
+DELIVERED 🔒
