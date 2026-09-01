@@ -61,7 +61,7 @@ class PharmacyCreate(BaseModel):
     name: str
     city: str
 
-
+    
 class PharmacyResponse(BaseModel):
     id: int
     name: str
@@ -141,6 +141,7 @@ class PrescriptionReview(BaseModel):
 
 class PaymentCreate(BaseModel):
     amount_kobo: int
+    idempotency_key: str | None = None
 
 
 class PaymentResponse(BaseModel):
