@@ -1,0 +1,50 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.dependencies import get_db
+from app.schemas import PaymentCreate, PaymentResponse
+from app import payment_crud
+from app.security import get_current_active_user
+from app.models import User
+
+
+router = APIRouter()
+
+
+@router.post(
+    "/payments/orders/{order_id}",
+    response_model=PaymentResponse,
+    status_code=201,
+)
+def create_payment(
+    order_id: int,
+    payment: PaymentCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    result = payment_crud.create_payment_for_order(
+        db=db,
+        order_id=order_id,
+        amount_kobo=payment.amount_kobo,
+        current_user=current_user,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found",
+        )
+
+    if result == "invalid_amount":
+        raise HTTPException(
+            status_code=400,
+            detail="Payment amount must be greater than zero",
+        )
+
+    if result == "payment_exists":
+        raise HTTPException(
+            status_code=409,
+            detail="Payment already exists for this order",
+        )
+
+    return result

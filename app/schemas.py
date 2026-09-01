@@ -137,3 +137,22 @@ class PrescriptionResponse(BaseModel):
 class PrescriptionReview(BaseModel):
     status: str
     review_notes: str | None = None
+
+
+class PaymentCreate(BaseModel):
+    amount_kobo: int
+
+
+class PaymentResponse(BaseModel):
+    id: int
+    order_id: int
+    patient_id: int
+    amount_kobo: int
+    currency: str
+    status: str
+    provider: str | None = None
+    provider_reference: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
