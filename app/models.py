@@ -1,4 +1,4 @@
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Boolean
 from sqlalchemy.orm import DeclarativeBase, mapped_column
 from datetime import date, datetime, timezone
 
@@ -16,6 +16,7 @@ class Order(Base):
     courier_id = mapped_column(ForeignKey("users.id"), nullable=True)
     medicine_name = mapped_column(String, nullable=False)
     quantity = mapped_column(Integer, nullable=False)
+    prescription_required = mapped_column(Boolean, nullable=False, default=False)
     # created_at = mapped_column(datetime, nullable=False, default=datetime.utcnow)
     # updated_at = mapped_column(datetime, nullable=True, onupdate=datetime.utcnow)
     # deleted_at = mapped_column(datetime, nullable=True, ondelete=datetime.utcnow)

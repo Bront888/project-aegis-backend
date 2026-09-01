@@ -1,5 +1,6 @@
 from datetime import timezone, datetime
 
+from app.medication_safety import medication_requires_prescription
 from app.schemas import (
     CourierCreate,
     UserCreate,
@@ -91,6 +92,7 @@ def create_order(db: Session, order: MedicineOrder, current_user: User):
         patient_id=current_user.id,
         medicine_name=order.medicine_name,
         quantity=order.quantity,
+        prescription_required=medication_requires_prescription(order.medicine_name)
     )
 
     
