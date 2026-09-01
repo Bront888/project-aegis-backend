@@ -1,6 +1,246 @@
-def test_patient_can_create_payment_for_own_order(
-    client,
-    db_session,
-):
-    # TODO: create patient, pharmacy, and order
-    pass
+from app.models import User, Order, Pharmacy
+from app.security import create_access_token
+
+
+def _patient(db, email="patient@example.com", phone="08000000001"):
+    user = User(
+        full_name="Payment Patient",
+        email=email,
+        phone_number=phone,
+        hashed_password="hashed",
+        role="patient",
+    )
+    db.add(user)
+    db.flush()
+    return user
+
+
+def _admin(db):
+    user = User(
+        full_name="Payment Admin",
+        email="admin-payments@example.com",
+        phone_number="08000000002",
+        hashed_password="hashed",
+        role="admin",
+    )
+    db.add(user)
+    db.flush()
+    return user
+
+
+def _order(db, patient, medicine="Paracetamol"):
+    pharmacy = Pharmacy(name="Payment Pharmacy", city="Lagos")
+    db.add(pharmacy)
+    db.flush()
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name=medicine,
+        quantity=2,
+    )
+    db.add(order)
+    db.flush()
+    return order
+
+
+def _token(user):
+    return create_access_token({"sub": user.email, "role": user.role})
+
+
+def test_create_payment_requires_authentication(client, db):
+    patient = _patient(db)
+    order = _order(db, patient)
+
+    response = client.post(
+        f"/payments/orders/{order.id}",
+        json={"amount_kobo": 150000},
+    )
+
+    assert response.status_code == 401
+
+
+def test_patient_can_create_payment_for_own_order(client, db):
+    patient = _patient(db)
+    order = _order(db, patient)
+    token = _token(patient)
+
+    response = client.post(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"amount_kobo": 150000},
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["order_id"] == order.id
+    assert data["patient_id"] == patient.id
+    assert data["amount_kobo"] == 150000
+    assert data["currency"] == "NGN"
+    assert data["status"] == "pending"
+
+
+def test_patient_cannot_create_payment_for_another_users_order(client, db):
+    owner = _patient(db, "owner@example.com", "08000000003")
+    other = _patient(db, "other@example.com", "08000000004")
+    order = _order(db, owner)
+
+    response = client.post(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {_token(other)}"},
+        json={"amount_kobo": 150000},
+    )
+
+    assert response.status_code == 404
+
+
+def test_create_payment_rejects_non_positive_amount(client, db):
+    patient = _patient(db)
+    order = _order(db, patient)
+    token = _token(patient)
+
+    for amount in (0, -1):
+        response = client.post(
+            f"/payments/orders/{order.id}",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"amount_kobo": amount},
+        )
+        assert response.status_code == 400
+
+
+def test_create_payment_rejects_duplicate_payment_for_order(client, db):
+    patient = _patient(db)
+    order = _order(db, patient)
+    token = _token(patient)
+
+    first = client.post(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"amount_kobo": 150000},
+    )
+    assert first.status_code == 201
+
+    second = client.post(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"amount_kobo": 150000},
+    )
+    assert second.status_code == 409
+
+
+def test_idempotency_key_returns_existing_payment(client, db):
+    patient = _patient(db)
+    order = _order(db, patient)
+    token = _token(patient)
+    payload = {"amount_kobo": 150000, "idempotency_key": "payment-key-1"}
+
+    first = client.post(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+        json=payload,
+    )
+    assert first.status_code == 201
+
+    second = client.post(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+        json=payload,
+    )
+    assert second.status_code == 201
+    assert second.json()["id"] == first.json()["id"]
+
+
+def test_get_payment_requires_authentication(client, db):
+    patient = _patient(db)
+    order = _order(db, patient)
+
+    response = client.get(f"/payments/orders/{order.id}")
+
+    assert response.status_code == 401
+
+
+def test_patient_can_get_own_payment(client, db):
+    patient = _patient(db)
+    order = _order(db, patient)
+    token = _token(patient)
+
+    created = client.post(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"amount_kobo": 150000},
+    )
+    assert created.status_code == 201
+
+    response = client.get(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == created.json()["id"]
+
+
+def test_patient_cannot_get_another_users_payment(client, db):
+    owner = _patient(db, "owner-get@example.com", "08000000005")
+    other = _patient(db, "other-get@example.com", "08000000006")
+    order = _order(db, owner)
+    owner_token = _token(owner)
+
+    created = client.post(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {owner_token}"},
+        json={"amount_kobo": 150000},
+    )
+    assert created.status_code == 201
+
+    response = client.get(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {_token(other)}"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_admin_can_get_another_users_payment(client, db):
+    patient = _patient(db, "admin-view@example.com", "08000000007")
+    admin = _admin(db)
+    order = _order(db, patient)
+
+    created = client.post(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {_token(patient)}"},
+        json={"amount_kobo": 150000},
+    )
+    assert created.status_code == 201
+
+    response = client.get(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {_token(admin)}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["patient_id"] == patient.id
+
+
+def test_get_payment_returns_404_when_payment_does_not_exist(client, db):
+    patient = _patient(db)
+    order = _order(db, patient)
+
+    response = client.get(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {_token(patient)}"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_create_payment_returns_404_for_missing_order(client, db):
+    patient = _patient(db)
+
+    response = client.post(
+        "/payments/orders/999999",
+        headers={"Authorization": f"Bearer {_token(patient)}"},
+        json={"amount_kobo": 150000},
+    )
+
+    assert response.status_code == 404
