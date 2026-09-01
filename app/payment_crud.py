@@ -1,0 +1,84 @@
+from sqlalchemy.orm import Session
+
+from app.models import Order, Payment, User
+
+
+def create_payment_for_order(
+    db: Session,
+    order_id: int,
+    amount_kobo: int,
+    current_user: User,
+    idempotency_key: str | None = None,
+):
+    order = (
+        db.query(Order)
+        .filter(
+            Order.id == order_id,
+            Order.patient_id == current_user.id,
+        )
+        .first()
+    )
+
+    if order is None:
+        return None
+
+    if amount_kobo <= 0:
+        return "invalid_amount"
+
+    existing_payment = (
+        db.query(Payment)
+        .filter(Payment.order_id == order.id)
+        .first()
+    )
+
+    if existing_payment is not None:
+        return "payment_exists"
+
+    if idempotency_key is not None:
+        existing_key = (
+            db.query(Payment)
+            .filter(Payment.idempotency_key == idempotency_key)
+            .first()
+        )
+
+        if existing_key is not None:
+            return existing_key
+
+    payment = Payment(
+        order_id=order.id,
+        patient_id=current_user.id,
+        amount_kobo=amount_kobo,
+        currency="NGN",
+        status="pending",
+        idempotency_key=idempotency_key,
+    )
+
+    db.add(payment)
+    db.commit()
+    db.refresh(payment)
+
+    return payment
+
+
+def get_payment_for_order(
+    db: Session,
+    order_id: int,
+    current_user: User,
+):
+    order = (
+        db.query(Order)
+        .filter(Order.id == order_id)
+        .first()
+    )
+
+    if order is None:
+        return None
+
+    if current_user.role != "admin" and order.patient_id != current_user.id:
+        return "forbidden"
+
+    return (
+        db.query(Payment)
+        .filter(Payment.order_id == order.id)
+        .first()
+    )
