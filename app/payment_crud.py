@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 
 from app.models import Order, Payment, User
+from app.payment_state import is_valid_payment_transition
 
 
 def create_payment_for_order(
@@ -84,3 +85,41 @@ def get_payment_for_order(
         .filter(Payment.order_id == order.id)
         .first()
     )
+
+
+def transition_payment(
+    db: Session,
+    order_id: int,
+    target_status: str,
+    current_user: User,
+):
+    order = (
+        db.query(Order)
+        .filter(Order.id == order_id)
+        .first()
+    )
+
+    if order is None:
+        return None
+
+    if current_user.role != "admin" and order.patient_id != current_user.id:
+        return "forbidden"
+
+    payment = (
+        db.query(Payment)
+        .filter(Payment.order_id == order.id)
+        .first()
+    )
+
+    if payment is None:
+        return "payment_not_found"
+
+    if not is_valid_payment_transition(payment.status, target_status):
+        return "invalid_transition"
+
+    payment.status = target_status
+
+    db.commit()
+    db.refresh(payment)
+
+    return payment
