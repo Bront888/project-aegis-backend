@@ -109,3 +109,25 @@ class Prescription(Base):
     reviewed_at = mapped_column(DateTime, nullable=True)
     reviewed_by = mapped_column(ForeignKey("users.id"), nullable=True)
     review_notes = mapped_column(String, nullable=True)
+
+
+class PrescriptionAudit(Base):
+    __tablename__ = "prescription_audits"
+
+    id = mapped_column(Integer, primary_key=True, index=True)
+    prescription_id = mapped_column(
+        ForeignKey("prescriptions.id"),
+        nullable=False,
+    )
+    action = mapped_column(String, nullable=False)
+    status = mapped_column(String, nullable=False)
+    performed_by = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+    )
+    created_at = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    notes = mapped_column(String, nullable=True)
