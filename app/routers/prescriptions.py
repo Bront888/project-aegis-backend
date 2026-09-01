@@ -5,7 +5,7 @@ from app.dependencies import get_db
 from app.schemas import PrescriptionCreate, PrescriptionResponse, PrescriptionReview
 from app import crud
 from app.models import User
-from app.security import require_patient, require_pharmacist
+from app.security import require_patient, require_verified_pharmacist
 
 
 router = APIRouter()
@@ -50,7 +50,7 @@ def review_prescription(
     prescription_id: int,
     review: PrescriptionReview,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_pharmacist),
+    current_user: User = Depends(require_verified_pharmacist),
 ):
     result = crud.review_prescription(
         db=db,

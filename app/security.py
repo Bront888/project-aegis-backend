@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
 from app.dependencies import get_db
-from app.models import User, CourierProfile
+from app.models import User, CourierProfile, PharmacistProfile
 
 pwd_context = CryptContext(
     schemes=["bcrypt"],
@@ -135,6 +135,25 @@ def require_verified_courier(
 def require_pharmacist(
     current_user: User = Depends(require_role("pharmacist"))
 ):
+    return current_user
+
+
+def require_verified_pharmacist(
+    current_user: User = Depends(require_pharmacist),
+    db: Session = Depends(get_db),
+):
+    profile = (
+        db.query(PharmacistProfile)
+        .filter(PharmacistProfile.user_id == current_user.id)
+        .first()
+    )
+
+    if profile is None or profile.verification_status != "verified":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Pharmacist account is not verified",
+        )
+
     return current_user
 
 
