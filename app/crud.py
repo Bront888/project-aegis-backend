@@ -1,6 +1,6 @@
-from app.schemas import CourierCreate, UserCreate, PharmacistCreate, MedicineOrder, UserLogin
+from app.schemas import CourierCreate, UserCreate, PharmacistCreate, MedicineOrder, UserLogin, PrescriptionCreate
 from sqlalchemy.orm import Session
-from app.models import User, Order, Pharmacy, PharmacistProfile, CourierProfile
+from app.models import User, Order, Pharmacy, PharmacistProfile, CourierProfile, Prescription
 from app.security import hash_password, verify_password
 from app.order_state import is_valid_transition
 
@@ -90,6 +90,45 @@ def create_order(db: Session, order: MedicineOrder, current_user: User):
     db.refresh(db_order)
     
     return db_order
+
+
+def create_prescription(
+    db: Session,
+    prescription_data: PrescriptionCreate,
+    current_user: User,
+):
+    order = (
+        db.query(Order)
+        .filter(
+            Order.id == prescription_data.order_id,
+            Order.patient_id == current_user.id,
+        )
+        .first()
+    )
+
+    if order is None:
+        return None
+
+    existing_prescription = (
+        db.query(Prescription)
+        .filter(Prescription.order_id == order.id)
+        .first()
+    )
+
+    if existing_prescription is not None:
+        return "prescription_exists"
+
+    db_prescription = Prescription(
+        patient_id=current_user.id,
+        order_id=order.id,
+        document_reference=prescription_data.document_reference,
+    )
+
+    db.add(db_prescription)
+    db.commit()
+    db.refresh(db_prescription)
+
+    return db_prescription
 
 
 def create_pharmacist(db: Session, pharmacist_data: PharmacistCreate):
