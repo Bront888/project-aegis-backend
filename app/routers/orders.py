@@ -76,6 +76,12 @@ def review_order(
             detail="Order has already been reviewed",
         )
 
+    if result == "prescription_required":
+        raise HTTPException(
+            status_code=409,
+            detail="Approved prescription is required before order processing",
+        )
+
     if result == "invalid_transition":
         raise HTTPException(
             status_code=400,
@@ -116,7 +122,6 @@ def assign_courier(
 
     return result
 
-
 @router.post(
     "/orders/{order_id}/start-delivery",
     response_model=OrderResponse,
@@ -151,7 +156,6 @@ def start_delivery(
         )
 
     return result
-
 
 @router.post(
     "/orders/{order_id}/complete-delivery",
@@ -188,7 +192,6 @@ def complete_delivery(
 
     return result
 
-
 @router.get("/orders", response_model=list[OrderResponse])
 def get_orders(
     db: Session = Depends(get_db),
@@ -211,7 +214,6 @@ def get_order(
         raise HTTPException(status_code=404, detail="Order not found")
     return order
 
-
 @router.put("/orders/{order_id}", response_model=OrderResponse)
 def update_order(
     order_id: int,
@@ -232,9 +234,6 @@ def update_order(
 
     return order_to_update
 
-
-
-
 @router.delete("/orders/{order_id}", response_model=MessageResponse)
 def delete_order(
     order_id: int,
@@ -245,4 +244,3 @@ def delete_order(
     if order_to_delete is None:
         raise HTTPException(status_code=404, detail="Order not found")
     return MessageResponse(message="Order deleted successfully")
-
