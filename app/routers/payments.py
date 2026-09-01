@@ -48,6 +48,12 @@ def create_payment(
             detail="Payment already exists for this order",
         )
 
+    if result == "idempotency_key_conflict":
+        raise HTTPException(
+            status_code=409,
+            detail="Idempotency key already belongs to another payment",
+        )
+
     return result
 
 
