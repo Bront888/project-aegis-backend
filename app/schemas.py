@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict
-from datetime import date
+from datetime import date, datetime
 
 class UserCreate(BaseModel):
     full_name: str
@@ -113,3 +113,27 @@ class CourierCreate(BaseModel):
     emergency_contact_name: str
     emergency_contact_relationship: str
     emergency_contact_phone: str
+
+
+class PrescriptionCreate(BaseModel):
+    order_id: int
+    document_reference: str
+
+
+class PrescriptionResponse(BaseModel):
+    id: int
+    patient_id: int
+    order_id: int
+    document_reference: str
+    status: str
+    submitted_at: datetime
+    reviewed_at: datetime | None = None
+    reviewed_by: int | None = None
+    review_notes: str | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PrescriptionReview(BaseModel):
+    status: str
+    review_notes: str | None = None
