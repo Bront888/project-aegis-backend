@@ -385,6 +385,19 @@ def review_order(
     if order.status != "pending":
         return "order_not_pending"
 
+    if target_status == "processing" and order.prescription_required:
+        prescription = (
+            db.query(Prescription)
+            .filter(
+                Prescription.order_id == order.id,
+                Prescription.status == "approved",
+            )
+            .first()
+        )
+
+        if prescription is None:
+            return "prescription_required"
+
     if not is_valid_transition(order.status, target_status):
         return "invalid_transition"
 
@@ -405,7 +418,7 @@ def assign_courier(
         db.query(Order)
         .filter(Order.id == order_id)
         .first()
-    )
+    ).first()
 
     if order is None:
         return None
