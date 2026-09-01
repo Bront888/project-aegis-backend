@@ -41,6 +41,12 @@ def transition_order(
     if result is None:
         raise HTTPException(status_code=404, detail="Order not found")
 
+    if result == "prescription_required":
+        raise HTTPException(
+            status_code=409,
+            detail="Approved prescription is required before order processing",
+        )
+
     if result == "invalid_transition":
         raise HTTPException(
             status_code=400,
