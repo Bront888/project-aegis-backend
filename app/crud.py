@@ -29,8 +29,8 @@ def create_user(db: Session, user_data: UserCreate):
         email=user_data.email,
         phone_number=user_data.phone_number,
         hashed_password=hashed,
-        role="patient",  # Default role for new users
-        pharmacy_id=None  # Default to None; can be set later if needed
+        role="patient",
+        pharmacy_id=None
     )
 
     db.add(db_user)
@@ -57,7 +57,7 @@ def authenticate_user(db: Session, login_data: UserLogin):
         return None
 
     if entering_user.role != login_data.role:
-            return None
+        return None
 
     if entering_user.role == "pharmacist":
         profile = (
@@ -95,12 +95,10 @@ def create_order(db: Session, order: MedicineOrder, current_user: User):
         prescription_required=medication_requires_prescription(order.medicine_name)
     )
 
-    
-    # Here you would typically add the order to the database
     db.add(db_order)
     db.commit()
     db.refresh(db_order)
-    
+
     return db_order
 
 
@@ -297,6 +295,19 @@ def transition_order(db: Session, order_id: int, target_status: str, current_use
 
     if not is_valid_transition(order.status, target_status):
         return "invalid_transition"
+
+    if target_status == "processing" and order.prescription_required:
+        prescription = (
+            db.query(Prescription)
+            .filter(
+                Prescription.order_id == order.id,
+                Prescription.status == "approved",
+            )
+            .first()
+        )
+
+        if prescription is None:
+            return "prescription_required"
 
     order.status = target_status
 
