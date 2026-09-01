@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_db
 from app.schemas import MedicineOrder, OrderResponse, OrderTransition, MessageResponse
 from app import crud
-from app.security import get_current_active_user, require_pharmacist
+from app.security import get_current_active_user, require_pharmacist, require_verified_courier
 from app.models import User
 
 router = APIRouter()
@@ -74,6 +74,110 @@ def review_order(
         raise HTTPException(
             status_code=409,
             detail="Order has already been reviewed",
+        )
+
+    if result == "invalid_transition":
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid order status transition",
+        )
+
+    return result
+
+@router.post("/orders/{order_id}/accept", response_model=OrderResponse)
+def assign_courier(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_courier),
+):
+    result = crud.assign_courier(
+        db=db,
+        order_id=order_id,
+        current_user=current_user,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found",
+        )
+
+    if result == "order_not_ready":
+        raise HTTPException(
+            status_code=409,
+            detail="Order is not ready for delivery",
+        )
+
+    if result == "order_already_assigned":
+        raise HTTPException(
+            status_code=409,
+            detail="Order already has a courier",
+        )
+
+    return result
+
+
+@router.post(
+    "/orders/{order_id}/start-delivery",
+    response_model=OrderResponse,
+)
+def start_delivery(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_courier),
+):
+    result = crud.start_delivery(
+        db=db,
+        order_id=order_id,
+        current_user=current_user,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found",
+        )
+
+    if result == "order_not_ready":
+        raise HTTPException(
+            status_code=409,
+            detail="Order is not ready for delivery",
+        )
+
+    if result == "invalid_transition":
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid order status transition",
+        )
+
+    return result
+
+
+@router.post(
+    "/orders/{order_id}/complete-delivery",
+    response_model=OrderResponse,
+)
+def complete_delivery(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_courier),
+):
+    result = crud.complete_delivery(
+        db=db,
+        order_id=order_id,
+        current_user=current_user,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found",
+        )
+
+    if result == "order_not_out_for_delivery":
+        raise HTTPException(
+            status_code=409,
+            detail="Order is not out for delivery",
         )
 
     if result == "invalid_transition":

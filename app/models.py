@@ -13,6 +13,7 @@ class Order(Base):
     id = mapped_column(Integer, primary_key=True)
     patient_id = mapped_column(ForeignKey("users.id"), nullable=False)
     pharmacy_id = mapped_column(ForeignKey("pharmacies.id"), nullable=False)
+    courier_id = mapped_column(ForeignKey("users.id"), nullable=True)
     medicine_name = mapped_column(String, nullable=False)
     quantity = mapped_column(Integer, nullable=False)
     # created_at = mapped_column(datetime, nullable=False, default=datetime.utcnow)

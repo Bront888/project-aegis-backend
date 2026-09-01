@@ -1290,3 +1290,742 @@ def test_pharmacist_cannot_review_already_processed_order(client, db):
 
     db.refresh(order)
     assert order.status == "processing"
+
+
+def test_verified_assigned_courier_can_start_delivery(client, db):
+    patient = User(
+        full_name="Delivery Patient",
+        email="delivery.patient@example.com",
+        phone_number="08000000035",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    courier = User(
+        full_name="Delivery Courier",
+        email="delivery.courier@example.com",
+        phone_number="08000000036",
+        hashed_password="hashed",
+        role="courier",
+    )
+
+    pharmacy = Pharmacy(
+        name="Delivery Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, courier, pharmacy])
+    db.commit()
+
+    db.refresh(patient)
+    db.refresh(courier)
+    db.refresh(pharmacy)
+
+    profile = CourierProfile(
+        user_id=courier.id,
+        government_id_type="NIN",
+        government_id_number="12345678927",
+        government_id_document="nin.pdf",
+        profile_document="profile.pdf",
+        vehicle_type="Motorcycle",
+        vehicle_registration_number="DEL-001-XY",
+        driver_license_number="DL-DELIVERY-001",
+        driver_license_expiry_date=date(2028, 12, 31),
+        driver_license_document="license.pdf",
+        delivery_coverage_area="Lagos Mainland",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000036",
+        verification_status="verified",
+    )
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=courier.id,
+        medicine_name="Paracetamol",
+        quantity=2,
+        status="ready_for_delivery",
+    )
+
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": courier.email,
+        "role": courier.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/start-delivery",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "out_for_delivery"
+
+    db.refresh(order)
+    assert order.status == "out_for_delivery"
+
+
+def test_wrong_courier_cannot_start_delivery(client, db):
+    patient = User(
+        full_name="Wrong Courier Patient",
+        email="wrong.courier.patient@example.com",
+        phone_number="08000000037",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    courier_one = User(
+        full_name="Courier One",
+        email="courier.one@example.com",
+        phone_number="08000000038",
+        hashed_password="hashed",
+        role="courier",
+    )
+
+    courier_two = User(
+        full_name="Courier Two",
+        email="courier.two@example.com",
+        phone_number="08000000039",
+        hashed_password="hashed",
+        role="courier",
+    )
+
+    pharmacy = Pharmacy(
+        name="Wrong Courier Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([
+        patient,
+        courier_one,
+        courier_two,
+        pharmacy,
+    ])
+    db.commit()
+
+    db.refresh(patient)
+    db.refresh(courier_one)
+    db.refresh(courier_two)
+    db.refresh(pharmacy)
+
+    profile = CourierProfile(
+        user_id=courier_two.id,
+        government_id_type="NIN",
+        government_id_number="12345678928",
+        government_id_document="nin.pdf",
+        profile_document="profile.pdf",
+        vehicle_type="Motorcycle",
+        vehicle_registration_number="DEL-002-XY",
+        driver_license_number="DL-DELIVERY-002",
+        driver_license_expiry_date=date(2028, 12, 31),
+        driver_license_document="license.pdf",
+        delivery_coverage_area="Lagos Mainland",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000039",
+        verification_status="verified",
+    )
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=courier_one.id,
+        medicine_name="Amoxicillin",
+        quantity=1,
+        status="ready_for_delivery",
+    )
+
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": courier_two.email,
+        "role": courier_two.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/start-delivery",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+
+    db.refresh(order)
+    assert order.status == "ready_for_delivery"
+
+
+def test_courier_cannot_start_delivery_from_processing(client, db):
+    patient = User(
+        full_name="Processing Patient",
+        email="processing.patient@example.com",
+        phone_number="08000000040",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    courier = User(
+        full_name="Processing Courier",
+        email="processing.courier@example.com",
+        phone_number="08000000041",
+        hashed_password="hashed",
+        role="courier",
+    )
+
+    pharmacy = Pharmacy(
+        name="Processing Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, courier, pharmacy])
+    db.commit()
+
+    db.refresh(patient)
+    db.refresh(courier)
+    db.refresh(pharmacy)
+
+    profile = CourierProfile(
+        user_id=courier.id,
+        government_id_type="NIN",
+        government_id_number="12345678929",
+        government_id_document="nin.pdf",
+        profile_document="profile.pdf",
+        vehicle_type="Motorcycle",
+        vehicle_registration_number="DEL-003-XY",
+        driver_license_number="DL-DELIVERY-003",
+        driver_license_expiry_date=date(2028, 12, 31),
+        driver_license_document="license.pdf",
+        delivery_coverage_area="Lagos Mainland",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000041",
+        verification_status="verified",
+    )
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=courier.id,
+        medicine_name="Ibuprofen",
+        quantity=1,
+        status="processing",
+    )
+
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": courier.email,
+        "role": courier.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/start-delivery",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Order is not ready for delivery"
+
+    db.refresh(order)
+    assert order.status == "processing"
+
+
+def test_patient_cannot_start_delivery(client, db):
+    patient = User(
+        full_name="Unauthorized Patient",
+        email="unauthorized.patient@example.com",
+        phone_number="08000000042",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    pharmacy = Pharmacy(
+        name="Unauthorized Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, pharmacy])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(pharmacy)
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=1,
+        status="ready_for_delivery",
+    )
+
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": patient.email,
+        "role": patient.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/start-delivery",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+
+    db.refresh(order)
+    assert order.status == "ready_for_delivery"
+
+
+def test_pharmacist_cannot_start_delivery(client, db):
+    pharmacist = User(
+        full_name="Unauthorized Pharmacist",
+        email="unauthorized.pharmacist@example.com",
+        phone_number="08000000043",
+        hashed_password="hashed",
+        role="pharmacist",
+    )
+
+    pharmacy = Pharmacy(
+        name="Unauthorized Pharmacist Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([pharmacist, pharmacy])
+    db.commit()
+    db.refresh(pharmacist)
+    db.refresh(pharmacy)
+
+    pharmacist.pharmacy_id = pharmacy.id
+
+    order = Order(
+        patient_id=pharmacist.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Amoxicillin",
+        quantity=1,
+        status="ready_for_delivery",
+    )
+
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": pharmacist.email,
+        "role": pharmacist.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/start-delivery",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+
+    db.refresh(order)
+    assert order.status == "ready_for_delivery"
+
+
+def test_unverified_courier_cannot_start_delivery(client, db):
+    patient = User(
+        full_name="Unverified Courier Patient",
+        email="unverified.patient@example.com",
+        phone_number="08000000044",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    courier = User(
+        full_name="Unverified Courier",
+        email="unverified.courier@example.com",
+        phone_number="08000000045",
+        hashed_password="hashed",
+        role="courier",
+    )
+
+    pharmacy = Pharmacy(
+        name="Unverified Courier Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, courier, pharmacy])
+    db.commit()
+
+    db.refresh(patient)
+    db.refresh(courier)
+    db.refresh(pharmacy)
+
+    profile = CourierProfile(
+        user_id=courier.id,
+        government_id_type="NIN",
+        government_id_number="12345678930",
+        government_id_document="nin.pdf",
+        profile_document="profile.pdf",
+        vehicle_type="Motorcycle",
+        vehicle_registration_number="UNV-001-XY",
+        driver_license_number="DL-UNVERIFIED-001",
+        driver_license_expiry_date=date(2028, 12, 31),
+        driver_license_document="license.pdf",
+        delivery_coverage_area="Lagos Mainland",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000045",
+        verification_status="pending",
+    )
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=courier.id,
+        medicine_name="Ibuprofen",
+        quantity=1,
+        status="ready_for_delivery",
+    )
+
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": courier.email,
+        "role": courier.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/start-delivery",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Courier account is not verified"
+
+    db.refresh(order)
+    assert order.status == "ready_for_delivery"
+
+
+def test_verified_assigned_courier_can_complete_delivery(client, db):
+    patient = User(
+        full_name="Complete Delivery Patient",
+        email="complete.delivery.patient@example.com",
+        phone_number="08000000046",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    courier = User(
+        full_name="Complete Delivery Courier",
+        email="complete.delivery.courier@example.com",
+        phone_number="08000000047",
+        hashed_password="hashed",
+        role="courier",
+    )
+
+    pharmacy = Pharmacy(
+        name="Complete Delivery Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, courier, pharmacy])
+    db.commit()
+
+    db.refresh(patient)
+    db.refresh(courier)
+    db.refresh(pharmacy)
+
+    profile = CourierProfile(
+        user_id=courier.id,
+        government_id_type="NIN",
+        government_id_number="12345678931",
+        government_id_document="nin.pdf",
+        profile_document="profile.pdf",
+        vehicle_type="Motorcycle",
+        vehicle_registration_number="DEL-004-XY",
+        driver_license_number="DL-DELIVERY-004",
+        driver_license_expiry_date=date(2028, 12, 31),
+        driver_license_document="license.pdf",
+        delivery_coverage_area="Lagos Mainland",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000047",
+        verification_status="verified",
+    )
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=courier.id,
+        medicine_name="Paracetamol",
+        quantity=2,
+        status="out_for_delivery",
+    )
+
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": courier.email,
+        "role": courier.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/complete-delivery",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == order.id
+    assert response.json()["status"] == "delivered"
+
+    db.refresh(order)
+    assert order.status == "delivered"
+
+
+def test_wrong_courier_cannot_complete_delivery(client, db):
+    patient = User(
+        full_name="Wrong Completion Patient",
+        email="wrong.completion.patient@example.com",
+        phone_number="08000000048",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    assigned_courier = User(
+        full_name="Assigned Courier",
+        email="assigned.completion.courier@example.com",
+        phone_number="08000000049",
+        hashed_password="hashed",
+        role="courier",
+    )
+
+    wrong_courier = User(
+        full_name="Wrong Courier",
+        email="wrong.completion.courier@example.com",
+        phone_number="08000000050",
+        hashed_password="hashed",
+        role="courier",
+    )
+
+    pharmacy = Pharmacy(
+        name="Completion Security Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([
+        patient,
+        assigned_courier,
+        wrong_courier,
+        pharmacy,
+    ])
+    db.commit()
+
+    db.refresh(patient)
+    db.refresh(assigned_courier)
+    db.refresh(wrong_courier)
+    db.refresh(pharmacy)
+
+    profile = CourierProfile(
+        user_id=wrong_courier.id,
+        government_id_type="NIN",
+        government_id_number="12345678932",
+        government_id_document="nin.pdf",
+        profile_document="profile.pdf",
+        vehicle_type="Motorcycle",
+        vehicle_registration_number="DEL-005-XY",
+        driver_license_number="DL-DELIVERY-005",
+        driver_license_expiry_date=date(2028, 12, 31),
+        driver_license_document="license.pdf",
+        delivery_coverage_area="Lagos Mainland",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000050",
+        verification_status="verified",
+    )
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=assigned_courier.id,
+        medicine_name="Amoxicillin",
+        quantity=1,
+        status="out_for_delivery",
+    )
+
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": wrong_courier.email,
+        "role": wrong_courier.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/complete-delivery",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+
+    db.refresh(order)
+    assert order.status == "out_for_delivery"
+
+
+def test_courier_cannot_complete_delivery_before_starting(client, db):
+    patient = User(
+        full_name="Early Completion Patient",
+        email="early.completion.patient@example.com",
+        phone_number="08000000051",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    courier = User(
+        full_name="Early Completion Courier",
+        email="early.completion.courier@example.com",
+        phone_number="08000000052",
+        hashed_password="hashed",
+        role="courier",
+    )
+
+    pharmacy = Pharmacy(
+        name="Early Completion Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, courier, pharmacy])
+    db.commit()
+
+    db.refresh(patient)
+    db.refresh(courier)
+    db.refresh(pharmacy)
+
+    profile = CourierProfile(
+        user_id=courier.id,
+        government_id_type="NIN",
+        government_id_number="12345678933",
+        government_id_document="nin.pdf",
+        profile_document="profile.pdf",
+        vehicle_type="Motorcycle",
+        vehicle_registration_number="DEL-006-XY",
+        driver_license_number="DL-DELIVERY-006",
+        driver_license_expiry_date=date(2028, 12, 31),
+        driver_license_document="license.pdf",
+        delivery_coverage_area="Lagos Mainland",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000052",
+        verification_status="verified",
+    )
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=courier.id,
+        medicine_name="Ibuprofen",
+        quantity=1,
+        status="ready_for_delivery",
+    )
+
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": courier.email,
+        "role": courier.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/complete-delivery",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Order is not out for delivery"
+
+    db.refresh(order)
+    assert order.status == "ready_for_delivery"
+
+
+def test_delivered_order_cannot_be_completed_again(client, db):
+    patient = User(
+        full_name="Terminal Patient",
+        email="terminal.patient@example.com",
+        phone_number="08000000053",
+        hashed_password="hashed",
+        role="patient",
+    )
+
+    courier = User(
+        full_name="Terminal Courier",
+        email="terminal.courier@example.com",
+        phone_number="08000000054",
+        hashed_password="hashed",
+        role="courier",
+    )
+
+    pharmacy = Pharmacy(
+        name="Terminal Pharmacy",
+        city="Lagos",
+    )
+
+    db.add_all([patient, courier, pharmacy])
+    db.commit()
+
+    db.refresh(patient)
+    db.refresh(courier)
+    db.refresh(pharmacy)
+
+    profile = CourierProfile(
+        user_id=courier.id,
+        government_id_type="NIN",
+        government_id_number="12345678934",
+        government_id_document="nin.pdf",
+        profile_document="profile.pdf",
+        vehicle_type="Motorcycle",
+        vehicle_registration_number="DEL-007-XY",
+        driver_license_number="DL-DELIVERY-007",
+        driver_license_expiry_date=date(2028, 12, 31),
+        driver_license_document="license.pdf",
+        delivery_coverage_area="Lagos Mainland",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000054",
+        verification_status="verified",
+    )
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=courier.id,
+        medicine_name="Paracetamol",
+        quantity=1,
+        status="delivered",
+    )
+
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": courier.email,
+        "role": courier.role,
+    })
+
+    response = client.post(
+        f"/orders/{order.id}/complete-delivery",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Order is not out for delivery"
+
+    db.refresh(order)
+    assert order.status == "delivered"

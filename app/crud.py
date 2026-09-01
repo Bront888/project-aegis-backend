@@ -307,3 +307,93 @@ def review_order(
     db.refresh(order)
 
     return order
+
+
+def assign_courier(
+    db: Session,
+    order_id: int,
+    current_user: User,
+):
+    order = (
+        db.query(Order)
+        .filter(Order.id == order_id)
+        .first()
+    )
+
+    if order is None:
+        return None
+
+    if order.status != "ready_for_delivery":
+        return "order_not_ready"
+
+    if order.courier_id is not None:
+        return "order_already_assigned"
+
+    order.courier_id = current_user.id
+
+    db.commit()
+    db.refresh(order)
+
+    return order
+
+
+def start_delivery(
+    db: Session,
+    order_id: int,
+    current_user: User,
+):
+    order = (
+        db.query(Order)
+        .filter(
+            Order.id == order_id,
+            Order.courier_id == current_user.id,
+        )
+        .first()
+    )
+
+    if order is None:
+        return None
+
+    if order.status != "ready_for_delivery":
+        return "order_not_ready"
+
+    if not is_valid_transition(order.status, "out_for_delivery"):
+        return "invalid_transition"
+
+    order.status = "out_for_delivery"
+
+    db.commit()
+    db.refresh(order)
+
+    return order
+
+
+def complete_delivery(
+    db: Session,
+    order_id: int,
+    current_user: User,
+):
+    order = (
+        db.query(Order)
+        .filter(
+            Order.id == order_id,
+            Order.courier_id == current_user.id,
+        )
+        .first()
+    )
+
+    if order is None:
+        return None
+
+    if order.status != "out_for_delivery":
+        return "order_not_out_for_delivery"
+
+    if not is_valid_transition(order.status, "delivered"):
+        return "invalid_transition"
+
+    order.status = "delivered"
+
+    db.commit()
+    db.refresh(order)
+
+    return order

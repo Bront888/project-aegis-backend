@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
 from app.dependencies import get_db
-from app.models import User
+from app.models import User, CourierProfile
 
 pwd_context = CryptContext(
     schemes=["bcrypt"],
@@ -110,6 +110,25 @@ def require_patient(
 def require_courier(
         current_user: User = Depends(require_role("courier"))
 ):
+    return current_user
+
+
+def require_verified_courier(
+    current_user: User = Depends(require_courier),
+    db: Session = Depends(get_db),
+):
+    profile = (
+        db.query(CourierProfile)
+        .filter(CourierProfile.user_id == current_user.id)
+        .first()
+    )
+
+    if profile is None or profile.verification_status != "verified":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Courier account is not verified",
+        )
+
     return current_user
 
 
