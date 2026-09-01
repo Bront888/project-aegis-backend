@@ -1,6 +1,6 @@
-from sqlalchemy import Date, ForeignKey, Integer, String
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import DeclarativeBase, mapped_column
-from datetime import date
+from datetime import date, datetime
 
 
 class Base(DeclarativeBase):
@@ -78,7 +78,7 @@ class CourierProfile(Base):
     profile_document = mapped_column(String, nullable=False)
     vehicle_type = mapped_column(String, nullable=False)
     vehicle_registration_number = mapped_column(String, nullable=False)
-    driver_license_number = mapped_column(String, nullable=False, unique=True)
+    driver_license_number = mapped_column(String, nullable=False)
     driver_license_expiry_date = mapped_column(Date, nullable=False)
     driver_license_document = mapped_column(String, nullable=False)
     delivery_coverage_area = mapped_column(String, nullable=False)
@@ -90,3 +90,21 @@ class CourierProfile(Base):
         nullable=False,
         server_default="pending"
     )
+
+
+class Prescription(Base):
+    __tablename__ = "prescriptions"
+
+    id = mapped_column(Integer, primary_key=True)
+    patient_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    order_id = mapped_column(ForeignKey("orders.id"), unique=True, nullable=False)
+    document_reference = mapped_column(String, nullable=False)
+    status = mapped_column(
+        String,
+        nullable=False,
+        server_default="pending_review",
+    )
+    submitted_at = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    reviewed_at = mapped_column(DateTime, nullable=True)
+    reviewed_by = mapped_column(ForeignKey("users.id"), nullable=True)
+    review_notes = mapped_column(String, nullable=True)
