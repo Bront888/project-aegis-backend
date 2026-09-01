@@ -27,6 +27,7 @@ def create_payment(
         order_id=order_id,
         amount_kobo=payment.amount_kobo,
         current_user=current_user,
+        idempotency_key=payment.idempotency_key,
     )
 
     if result is None:
@@ -45,6 +46,36 @@ def create_payment(
         raise HTTPException(
             status_code=409,
             detail="Payment already exists for this order",
+        )
+
+    return result
+
+
+@router.get(
+    "/payments/orders/{order_id}",
+    response_model=PaymentResponse,
+)
+def get_payment(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    result = payment_crud.get_payment_for_order(
+        db=db,
+        order_id=order_id,
+        current_user=current_user,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order or payment not found",
+        )
+
+    if result == "forbidden":
+        raise HTTPException(
+            status_code=403,
+            detail="Not authorized to view this payment",
         )
 
     return result
