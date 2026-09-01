@@ -63,12 +63,19 @@ def review_prescription(db: Session, prescription_id: int, review_data: Prescrip
 def get_prescription_audit(db: Session, prescription_id: int, current_user: User):
     prescription = db.query(Prescription).join(Order, Prescription.order_id == Order.id).filter(Prescription.id == prescription_id).first()
     if prescription is None: return None
+
+    audit_query = db.query(PrescriptionAudit).filter(
+        PrescriptionAudit.prescription_id == prescription_id
+    ).order_by(PrescriptionAudit.created_at.asc(), PrescriptionAudit.id.asc())
+
     if current_user.role == "admin":
-        return db.query(PrescriptionAudit).filter(PrescriptionAudit.prescription_id == prescription_id).order_by(PrescriptionAudit.created_at.asc(), PrescriptionAudit.id.asc()).all()
+        return audit_query.all()
     if current_user.role == "patient" and prescription.patient_id == current_user.id:
-        return db.query(PrescriptionAudit).filter(PrescriptionAudit.prescription_id == prescription_id).order_by(PrescriptionAudit.created_at.asc(), PrescriptionAudit.id.asc()).all()
-    if current_user.role == "pharmacist" and prescription.order.pharmacy_id == current_user.pharmacy_id:
-        return db.query(PrescriptionAudit).filter(PrescriptionAudit.prescription_id == prescription_id).order_by(PrescriptionAudit.created_at.asc(), PrescriptionAudit.id.asc()).all()
+        return audit_query.all()
+    if current_user.role == "pharmacist" and prescription.order_id is not None:
+        order = db.query(Order).filter(Order.id == prescription.order_id).first()
+        if order is not None and order.pharmacy_id == current_user.pharmacy_id:
+            return audit_query.all()
     return "forbidden"
 
 
@@ -87,6 +94,7 @@ def create_courier(db: Session, courier_data: CourierCreate):
     user = User(full_name=courier_data.full_name, email=courier_data.email, phone_number=courier_data.phone_number, date_of_birth=courier_data.date_of_birth, residential_address=courier_data.residential_address, profile_picture=courier_data.profile_picture, hashed_password=hash_password(courier_data.password), role="courier", pharmacy_id=None)
     db.add(user); db.flush()
     db.add(CourierProfile(user_id=user.id, government_id_type=courier_data.government_id_type, government_id_number=courier_data.government_id_number, government_id_document=courier_data.government_id_document, profile_document=courier_data.profile_document, vehicle_type=courier_data.vehicle_type, vehicle_registration_number=courier_data.vehicle_registration_number, driver_license_number=courier_data.driver_license_number, driver_license_expiry_date=courier_data.driver_license_expiry_date, driver_license_document=courier_data.driver_license_document, delivery_coverage_area=courier_data.delivery_coverage_area, emergency_contact_name=courier_data.emergency_contact_name, emergency_contact_relationship=courier_data.emergency_contact_relationship, emergency_contact_phone=courier_data.emergency_contact_phone))
+    db.add(CourierProfile)
     db.commit(); db.refresh(user); return user
 
 
