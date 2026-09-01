@@ -78,7 +78,7 @@ class CourierProfile(Base):
     profile_document = mapped_column(String, nullable=False)
     vehicle_type = mapped_column(String, nullable=False)
     vehicle_registration_number = mapped_column(String, nullable=False)
-    driver_license_number = mapped_column(String, nullable=False)
+    driver_license_number = mapped_column(String, nullable=False, unique=True)
     driver_license_expiry_date = mapped_column(Date, nullable=False)
     driver_license_document = mapped_column(String, nullable=False)
     delivery_coverage_area = mapped_column(String, nullable=False)
