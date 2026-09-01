@@ -2,10 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
-from app.schemas import PrescriptionCreate, PrescriptionResponse
+from app.schemas import PrescriptionCreate, PrescriptionResponse, PrescriptionReview
 from app import crud
 from app.models import User
-from app.security import require_patient
+from app.security import require_patient, require_pharmacist
 
 
 router = APIRouter()
@@ -37,6 +37,44 @@ def create_prescription(
         raise HTTPException(
             status_code=409,
             detail="Prescription already exists for this order",
+        )
+
+    return result
+
+
+@router.post(
+    "/prescriptions/{prescription_id}/review",
+    response_model=PrescriptionResponse,
+)
+def review_prescription(
+    prescription_id: int,
+    review: PrescriptionReview,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_pharmacist),
+):
+    result = crud.review_prescription(
+        db=db,
+        prescription_id=prescription_id,
+        review_data=review,
+        current_user=current_user,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Prescription not found",
+        )
+
+    if result == "prescription_already_reviewed":
+        raise HTTPException(
+            status_code=409,
+            detail="Prescription has already been reviewed",
+        )
+
+    if result == "invalid_prescription_status":
+        raise HTTPException(
+            status_code=400,
+            detail="Prescription status must be approved or rejected",
         )
 
     return result

@@ -1,4 +1,14 @@
-from app.schemas import CourierCreate, UserCreate, PharmacistCreate, MedicineOrder, UserLogin, PrescriptionCreate
+from datetime import timezone, datetime
+
+from app.schemas import (
+    CourierCreate,
+    UserCreate,
+    PharmacistCreate,
+    MedicineOrder,
+    UserLogin,
+    PrescriptionCreate,
+    PrescriptionReview
+)
 from sqlalchemy.orm import Session
 from app.models import User, Order, Pharmacy, PharmacistProfile, CourierProfile, Prescription
 from app.security import hash_password, verify_password
@@ -129,6 +139,42 @@ def create_prescription(
     db.refresh(db_prescription)
 
     return db_prescription
+
+
+def review_prescription(
+    db: Session,
+    prescription_id: int,
+    review_data: PrescriptionReview,
+    current_user: User,
+):
+    prescription = (
+        db.query(Prescription)
+        .join(Order, Prescription.order_id == Order.id)
+        .filter(
+            Prescription.id == prescription_id,
+            Order.pharmacy_id == current_user.pharmacy_id,
+        )
+        .first()
+    )
+
+    if prescription is None:
+        return None
+
+    if prescription.status != "pending_review":
+        return "prescription_already_reviewed"
+
+    if review_data.status not in {"approved", "rejected"}:
+        return "invalid_prescription_status"
+
+    prescription.status = review_data.status
+    prescription.reviewed_by = current_user.id
+    prescription.reviewed_at = datetime.now(timezone.utc)
+    prescription.review_notes = review_data.review_notes
+
+    db.commit()
+    db.refresh(prescription)
+
+    return prescription
 
 
 def create_pharmacist(db: Session, pharmacist_data: PharmacistCreate):

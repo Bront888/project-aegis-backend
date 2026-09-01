@@ -1,6 +1,6 @@
 from sqlalchemy import Date, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import DeclarativeBase, mapped_column
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 
 class Base(DeclarativeBase):
@@ -104,7 +104,7 @@ class Prescription(Base):
         nullable=False,
         server_default="pending_review",
     )
-    submitted_at = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    submitted_at = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     reviewed_at = mapped_column(DateTime, nullable=True)
     reviewed_by = mapped_column(ForeignKey("users.id"), nullable=True)
     review_notes = mapped_column(String, nullable=True)
