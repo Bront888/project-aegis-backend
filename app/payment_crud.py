@@ -25,15 +25,6 @@ def create_payment_for_order(
     if amount_kobo <= 0:
         return "invalid_amount"
 
-    existing_payment = (
-        db.query(Payment)
-        .filter(Payment.order_id == order.id)
-        .first()
-    )
-
-    if existing_payment is not None:
-        return "payment_exists"
-
     if idempotency_key is not None:
         existing_key = (
             db.query(Payment)
@@ -42,7 +33,18 @@ def create_payment_for_order(
         )
 
         if existing_key is not None:
-            return existing_key
+            if existing_key.order_id == order.id and existing_key.patient_id == current_user.id:
+                return existing_key
+            return "idempotency_key_conflict"
+
+    existing_payment = (
+        db.query(Payment)
+        .filter(Payment.order_id == order.id)
+        .first()
+    )
+
+    if existing_payment is not None:
+        return "payment_exists"
 
     payment = Payment(
         order_id=order.id,
