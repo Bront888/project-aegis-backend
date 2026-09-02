@@ -184,7 +184,7 @@ def test_patient_cannot_get_another_users_payment(client, db):
 
 def test_admin_can_get_another_users_payment(client, db):
     patient = _patient(db, "admin-view@example.com", "08000000007")
-    admin = _admin()
+    admin = _admin(db)
     order = _order(db, patient)
 
     created = _create_payment(client, order, patient)
@@ -240,7 +240,7 @@ def test_transition_payment_requires_admin(client, db):
 
 def test_admin_can_transition_payment_through_valid_states(client, db):
     patient = _patient(db, "transition-admin-patient@example.com", "08000000009")
-    admin = _admin("transition-admin@example.com", "08000000010")
+    admin = _admin(db, "transition-admin@example.com", "08000000010")
     order = _order(db, patient)
     created = _create_payment(client, order, patient)
     assert created.status_code == 201
@@ -266,7 +266,7 @@ def test_admin_can_transition_payment_through_valid_states(client, db):
 
 def test_admin_cannot_make_invalid_payment_transition(client, db):
     patient = _patient(db, "invalid-transition-patient@example.com", "08000000011")
-    admin = _admin("invalid-transition-admin@example.com", "08000000012")
+    admin = _admin(db, "invalid-transition-admin@example.com", "08000000012")
     order = _order(db, patient)
     created = _create_payment(client, order, patient)
     assert created.status_code == 201
@@ -323,7 +323,7 @@ def test_cancel_payment_requires_authentication(client, db):
 
 def test_patient_cannot_cancel_successful_payment(client, db):
     patient = _patient(db, "cancel-success@example.com", "08000000017")
-    admin = _admin("cancel-success-admin@example.com", "08000000018")
+    admin = _admin(db, "cancel-success-admin@example.com", "08000000018")
     order = _order(db, patient)
     created = _create_payment(client, order, patient)
     assert created.status_code == 201
