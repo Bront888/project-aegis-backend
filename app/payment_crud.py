@@ -1,9 +1,14 @@
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy.orm import Session
 
 from app.models import Order, Payment, User
 from app.payment_state import is_valid_payment_transition
 from app.payments.confirmation import confirm_payment_by_reference
 from app.payments.providers.base import PaymentIntent, PaymentProvider
+
+
+STALE_PAYMENT_HOURS = 24
 
 
 def create_payment_for_order(
@@ -227,3 +232,29 @@ def cancel_payment_for_patient(
     db.refresh(payment)
 
     return payment
+
+
+def cancel_stale_payments(db: Session):
+    """Cancel non-terminal payments older than the stale-payment window."""
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=STALE_PAYMENT_HOURS)
+
+    stale_payments = (
+        db.query(Payment)
+        .filter(
+            Payment.status.in_(["pending", "processing"]),
+            Payment.created_at < cutoff,
+        )
+        .all()
+    )
+
+    cancelled_count = 0
+
+    for payment in stale_payments:
+        if is_valid_payment_transition(payment.status, "cancelled"):
+            payment.status = "cancelled"
+            cancelled_count += 1
+
+    if cancelled_count:
+        db.commit()
+
+    return cancelled_count
