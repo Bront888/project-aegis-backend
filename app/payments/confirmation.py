@@ -46,17 +46,18 @@ def confirm_payment_by_reference(
     if result.status == payment.status:
         return payment
 
-    target_status = result.status
+    original_status = payment.status
 
     if result.status == "successful":
-        if payment.status == "pending":
-            if not is_valid_payment_transition(payment.status, "processing"):
+        if original_status == "pending":
+            if not is_valid_payment_transition(original_status, "processing"):
                 return "invalid_transition"
-            target_status = "successful"
-        elif not is_valid_payment_transition(payment.status, "successful"):
+            if not is_valid_payment_transition("processing", "successful"):
+                return "invalid_transition"
+        elif not is_valid_payment_transition(original_status, "successful"):
             return "invalid_transition"
     elif result.status in {"processing", "failed"}:
-        if not is_valid_payment_transition(payment.status, result.status):
+        if not is_valid_payment_transition(original_status, result.status):
             return "invalid_transition"
     else:
         return "invalid_transition"
@@ -65,10 +66,10 @@ def confirm_payment_by_reference(
         db.query(Payment)
         .filter(
             Payment.id == payment.id,
-            Payment.status == payment.status,
+            Payment.status == original_status,
         )
         .update(
-            {Payment.status: target_status},
+            {Payment.status: result.status},
             synchronize_session=False,
         )
     )
