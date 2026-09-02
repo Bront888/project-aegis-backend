@@ -116,3 +116,92 @@ def test_paystack_initialize_rejects_unsuccessful_provider_payload():
                 reference="AEGIS-ORDER-1",
             )
         )
+
+
+def test_paystack_verify_returns_domain_result():
+    def handler(request: httpx.Request):
+        assert request.method == "GET"
+        assert str(request.url) == "https://api.paystack.co/transaction/verify/AEGIS-ORDER-1"
+        assert request.headers["Authorization"] == "Bearer "
+        return httpx.Response(
+            200,
+            json={
+                "status": True,
+                "message": "Verification successful",
+                "data": {
+                    "status": "success",
+                    "amount": 250000,
+                    "reference": "AEGIS-ORDER-1",
+                },
+            },
+        )
+
+    provider = PaystackProvider(client=make_client(handler))
+
+    result = provider.verify("AEGIS-ORDER-1")
+
+    assert result.status == "successful"
+    assert result.raw_status == "success"
+    assert result.provider_reference == "AEGIS-ORDER-1"
+    assert result.amount_kobo == 250000
+
+
+def test_paystack_verify_maps_processing_status():
+    def handler(request: httpx.Request):
+        return httpx.Response(
+            200,
+            json={
+                "status": True,
+                "data": {
+                    "status": "processing",
+                    "amount": 250000,
+                    "reference": "AEGIS-ORDER-1",
+                },
+            },
+        )
+
+    provider = PaystackProvider(client=make_client(handler))
+
+    result = provider.verify("AEGIS-ORDER-1")
+
+    assert result.status == "processing"
+    assert result.raw_status == "processing"
+
+
+def test_paystack_verify_rejects_unknown_status():
+    def handler(request: httpx.Request):
+        return httpx.Response(
+            200,
+            json={
+                "status": True,
+                "data": {
+                    "status": "unknown_status",
+                    "amount": 250000,
+                    "reference": "AEGIS-ORDER-1",
+                },
+            },
+        )
+
+    provider = PaystackProvider(client=make_client(handler))
+
+    with pytest.raises(RuntimeError, match="Unsupported Paystack transaction status"):
+        provider.verify("AEGIS-ORDER-1")
+
+
+def test_paystack_verify_rejects_missing_reference():
+    def handler(request: httpx.Request):
+        return httpx.Response(
+            200,
+            json={
+                "status": True,
+                "data": {
+                    "status": "success",
+                    "amount": 250000,
+                },
+            },
+        )
+
+    provider = PaystackProvider(client=make_client(handler))
+
+    with pytest.raises(RuntimeError, match="missing transaction reference"):
+        provider.verify("AEGIS-ORDER-1")
