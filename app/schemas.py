@@ -157,3 +157,12 @@ class PaymentResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PaymentInitializationResponse(PaymentResponse):
+    authorization_url: str
+    access_code: str
+
+
+class PaymentConfirmation(BaseModel):
+    provider_reference: str
