@@ -166,3 +166,16 @@ class PaymentInitializationResponse(PaymentResponse):
 
 class PaymentConfirmation(BaseModel):
     provider_reference: str
+
+
+class PaymentReconciliationResponse(BaseModel):
+    payment_id: int
+    provider_reference: str
+    local_status: str
+    provider_status: str
+    local_amount_kobo: int
+    provider_amount_kobo: int | None
+    reference_match: bool
+    amount_match: bool
+    status_match: bool
+    has_discrepancy: bool
