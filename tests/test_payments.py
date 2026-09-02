@@ -1,4 +1,4 @@
-from app.models import User, Order, Pharmacy
+from app.models import User, Order, Pharmacy, Payment
 from app.security import create_access_token
 
 
@@ -15,11 +15,11 @@ def _patient(db, email="patient@example.com", phone="08000000001"):
     return user
 
 
-def _admin(db):
+def _admin(db, email="admin-payments@example.com", phone="08000000002"):
     user = User(
         full_name="Payment Admin",
-        email="admin-payments@example.com",
-        phone_number="08000000002",
+        email=email,
+        phone_number=phone,
         hashed_password="hashed",
         role="admin",
     )
@@ -48,6 +48,17 @@ def _token(user):
     return create_access_token({"sub": user.email, "role": user.role})
 
 
+def _create_payment(client, order, patient, amount=150000, idempotency_key=None):
+    payload = {"amount_kobo": amount}
+    if idempotency_key is not None:
+        payload["idempotency_key"] = idempotency_key
+    return client.post(
+        f"/payments/orders/{order.id}",
+        headers={"Authorization": f"Bearer {_token(patient)}"},
+        json=payload,
+    )
+
+
 def test_create_payment_requires_authentication(client, db):
     patient = _patient(db)
     order = _order(db, patient)
@@ -63,13 +74,8 @@ def test_create_payment_requires_authentication(client, db):
 def test_patient_can_create_payment_for_own_order(client, db):
     patient = _patient(db)
     order = _order(db, patient)
-    token = _token(patient)
 
-    response = client.post(
-        f"/payments/orders/{order.id}",
-        headers={"Authorization": f"Bearer {token}"},
-        json={"amount_kobo": 150000},
-    )
+    response = _create_payment(client, order, patient)
 
     assert response.status_code == 201
     data = response.json()
@@ -97,53 +103,38 @@ def test_patient_cannot_create_payment_for_another_users_order(client, db):
 def test_create_payment_rejects_non_positive_amount(client, db):
     patient = _patient(db)
     order = _order(db, patient)
-    token = _token(patient)
 
     for amount in (0, -1):
-        response = client.post(
-            f"/payments/orders/{order.id}",
-            headers={"Authorization": f"Bearer {token}"},
-            json={"amount_kobo": amount},
-        )
+        response = _create_payment(client, order, patient, amount=amount)
         assert response.status_code == 400
 
 
 def test_create_payment_rejects_duplicate_payment_for_order(client, db):
     patient = _patient(db)
     order = _order(db, patient)
-    token = _token(patient)
 
-    first = client.post(
-        f"/payments/orders/{order.id}",
-        headers={"Authorization": f"Bearer {token}"},
-        json={"amount_kobo": 150000},
-    )
+    first = _create_payment(client, order, patient)
     assert first.status_code == 201
 
-    second = client.post(
-        f"/payments/orders/{order.id}",
-        headers={"Authorization": f"Bearer {token}"},
-        json={"amount_kobo": 150000},
-    )
+    second = _create_payment(client, order, patient)
     assert second.status_code == 409
 
 
 def test_idempotency_key_returns_existing_payment(client, db):
     patient = _patient(db)
     order = _order(db, patient)
-    token = _token(patient)
     payload = {"amount_kobo": 150000, "idempotency_key": "payment-key-1"}
 
     first = client.post(
         f"/payments/orders/{order.id}",
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {_token(patient)}"},
         json=payload,
     )
     assert first.status_code == 201
 
     second = client.post(
         f"/payments/orders/{order.id}",
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {_token(patient)}"},
         json=payload,
     )
     assert second.status_code == 201
@@ -162,18 +153,13 @@ def test_get_payment_requires_authentication(client, db):
 def test_patient_can_get_own_payment(client, db):
     patient = _patient(db)
     order = _order(db, patient)
-    token = _token(patient)
 
-    created = client.post(
-        f"/payments/orders/{order.id}",
-        headers={"Authorization": f"Bearer {token}"},
-        json={"amount_kobo": 150000},
-    )
+    created = _create_payment(client, order, patient)
     assert created.status_code == 201
 
     response = client.get(
         f"/payments/orders/{order.id}",
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {_token(patient)}"},
     )
 
     assert response.status_code == 200
@@ -184,13 +170,8 @@ def test_patient_cannot_get_another_users_payment(client, db):
     owner = _patient(db, "owner-get@example.com", "08000000005")
     other = _patient(db, "other-get@example.com", "08000000006")
     order = _order(db, owner)
-    owner_token = _token(owner)
 
-    created = client.post(
-        f"/payments/orders/{order.id}",
-        headers={"Authorization": f"Bearer {owner_token}"},
-        json={"amount_kobo": 150000},
-    )
+    created = _create_payment(client, order, owner)
     assert created.status_code == 201
 
     response = client.get(
@@ -203,14 +184,10 @@ def test_patient_cannot_get_another_users_payment(client, db):
 
 def test_admin_can_get_another_users_payment(client, db):
     patient = _patient(db, "admin-view@example.com", "08000000007")
-    admin = _admin(db)
+    admin = _admin()
     order = _order(db, patient)
 
-    created = client.post(
-        f"/payments/orders/{order.id}",
-        headers={"Authorization": f"Bearer {_token(patient)}"},
-        json={"amount_kobo": 150000},
-    )
+    created = _create_payment(client, order, patient)
     assert created.status_code == 201
 
     response = client.get(
@@ -244,3 +221,125 @@ def test_create_payment_returns_404_for_missing_order(client, db):
     )
 
     assert response.status_code == 404
+
+
+def test_transition_payment_requires_admin(client, db):
+    patient = _patient(db, "transition-patient@example.com", "08000000008")
+    order = _order(db, patient)
+    created = _create_payment(client, order, patient)
+    assert created.status_code == 201
+
+    response = client.post(
+        f"/payments/orders/{order.id}/transition",
+        headers={"Authorization": f"Bearer {_token(patient)}"},
+        json={"status": "processing"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_admin_can_transition_payment_through_valid_states(client, db):
+    patient = _patient(db, "transition-admin-patient@example.com", "08000000009")
+    admin = _admin("transition-admin@example.com", "08000000010")
+    order = _order(db, patient)
+    created = _create_payment(client, order, patient)
+    assert created.status_code == 201
+
+    headers = {"Authorization": f"Bearer {_token(admin)}"}
+
+    processing = client.post(
+        f"/payments/orders/{order.id}/transition",
+        headers=headers,
+        json={"status": "processing"},
+    )
+    assert processing.status_code == 200
+    assert processing.json()["status"] == "processing"
+
+    successful = client.post(
+        f"/payments/orders/{order.id}/transition",
+        headers=headers,
+        json={"status": "successful"},
+    )
+    assert successful.status_code == 200
+    assert successful.json()["status"] == "successful"
+
+
+def test_admin_cannot_make_invalid_payment_transition(client, db):
+    patient = _patient(db, "invalid-transition-patient@example.com", "08000000011")
+    admin = _admin("invalid-transition-admin@example.com", "08000000012")
+    order = _order(db, patient)
+    created = _create_payment(client, order, patient)
+    assert created.status_code == 201
+
+    response = client.post(
+        f"/payments/orders/{order.id}/transition",
+        headers={"Authorization": f"Bearer {_token(admin)}"},
+        json={"status": "successful"},
+    )
+
+    assert response.status_code == 400
+
+
+def test_patient_can_cancel_pending_payment(client, db):
+    patient = _patient(db, "cancel-patient@example.com", "08000000013")
+    order = _order(db, patient)
+    created = _create_payment(client, order, patient)
+    assert created.status_code == 201
+
+    response = client.post(
+        f"/payments/orders/{order.id}/cancel",
+        headers={"Authorization": f"Bearer {_token(patient)}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+
+
+def test_patient_cannot_cancel_another_users_payment(client, db):
+    owner = _patient(db, "cancel-owner@example.com", "08000000014")
+    other = _patient(db, "cancel-other@example.com", "08000000015")
+    order = _order(db, owner)
+    created = _create_payment(client, order, owner)
+    assert created.status_code == 201
+
+    response = client.post(
+        f"/payments/orders/{order.id}/cancel",
+        headers={"Authorization": f"Bearer {_token(other)}"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_cancel_payment_requires_authentication(client, db):
+    patient = _patient(db, "cancel-auth@example.com", "08000000016")
+    order = _order(db, patient)
+    created = _create_payment(client, order, patient)
+    assert created.status_code == 201
+
+    response = client.post(f"/payments/orders/{order.id}/cancel")
+
+    assert response.status_code == 401
+
+
+def test_patient_cannot_cancel_successful_payment(client, db):
+    patient = _patient(db, "cancel-success@example.com", "08000000017")
+    admin = _admin("cancel-success-admin@example.com", "08000000018")
+    order = _order(db, patient)
+    created = _create_payment(client, order, patient)
+    assert created.status_code == 201
+
+    admin_headers = {"Authorization": f"Bearer {_token(admin)}"}
+    for target in ("processing", "successful"):
+        response = client.post(
+            f"/payments/orders/{order.id}/transition",
+            headers=admin_headers,
+            json={"status": target},
+        )
+        assert response.status_code == 200
+
+    response = client.post(
+        f"/payments/orders/{order.id}/cancel",
+        headers={"Authorization": f"Bearer {_token(patient)}"},
+    )
+
+    assert response.status_code == 400
