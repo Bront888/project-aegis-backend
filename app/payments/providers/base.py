@@ -14,6 +14,7 @@ class PaymentIntent:
 class ProviderResult:
     status: str
     provider_reference: str
+    amount_kobo: int | None = None
     authorization_url: str | None = None
     access_code: str | None = None
     raw_status: str | None = None
