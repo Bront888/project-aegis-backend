@@ -16,6 +16,7 @@ from app.models import Payment, User
 from app.payments.providers.base import PaymentProviderError
 from app.payments.providers.paystack import PaystackProvider
 from app.payments.reconciliation import reconcile_payment
+from app.money import naira_to_kobo
 
 
 router = APIRouter()
@@ -32,10 +33,15 @@ def create_payment(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
+    try:
+        amount_kobo = naira_to_kobo(payment.amount)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     result = payment_crud.create_payment_for_order(
         db=db,
         order_id=order_id,
-        amount_kobo=payment.amount_kobo,
+        amount_kobo=amount_kobo,
         current_user=current_user,
         idempotency_key=payment.idempotency_key,
     )
