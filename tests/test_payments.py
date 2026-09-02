@@ -48,8 +48,8 @@ def _token(user):
     return create_access_token({"sub": user.email, "role": user.role})
 
 
-def _create_payment(client, order, patient, amount=150000, idempotency_key=None):
-    payload = {"amount_kobo": amount}
+def _create_payment(client, order, patient, amount=1500, idempotency_key=None):
+    payload = {"amount": amount}
     if idempotency_key is not None:
         payload["idempotency_key"] = idempotency_key
     return client.post(
@@ -65,7 +65,7 @@ def test_create_payment_requires_authentication(client, db):
 
     response = client.post(
         f"/payments/orders/{order.id}",
-        json={"amount_kobo": 150000},
+        json={"amount": 1500},
     )
 
     assert response.status_code == 401
@@ -94,7 +94,7 @@ def test_patient_cannot_create_payment_for_another_users_order(client, db):
     response = client.post(
         f"/payments/orders/{order.id}",
         headers={"Authorization": f"Bearer {_token(other)}"},
-        json={"amount_kobo": 150000},
+        json={"amount": 1500},
     )
 
     assert response.status_code == 404
@@ -123,7 +123,7 @@ def test_create_payment_rejects_duplicate_payment_for_order(client, db):
 def test_idempotency_key_returns_existing_payment(client, db):
     patient = _patient(db)
     order = _order(db, patient)
-    payload = {"amount_kobo": 150000, "idempotency_key": "payment-key-1"}
+    payload = {"amount": 1500, "idempotency_key": "payment-key-1"}
 
     first = client.post(
         f"/payments/orders/{order.id}",
@@ -217,7 +217,7 @@ def test_create_payment_returns_404_for_missing_order(client, db):
     response = client.post(
         "/payments/orders/999999",
         headers={"Authorization": f"Bearer {_token(patient)}"},
-        json={"amount_kobo": 150000},
+        json={"amount": 1500},
     )
 
     assert response.status_code == 404
@@ -484,5 +484,3 @@ def test_admin_can_confirm_another_users_payment(client, db, monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["status"] == "successful"
-
-
