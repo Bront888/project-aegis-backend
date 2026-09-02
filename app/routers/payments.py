@@ -13,6 +13,7 @@ from app.schemas import (
 from app import payment_crud
 from app.security import get_current_active_user, require_admin, require_patient
 from app.models import Payment, User
+from app.payments.providers.base import PaymentProviderError
 from app.payments.providers.paystack import PaystackProvider
 from app.payments.reconciliation import reconcile_payment
 
@@ -60,12 +61,18 @@ def initialize_payment(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_patient),
 ):
-    result = payment_crud.initialize_payment(
-        db=db,
-        order_id=order_id,
-        current_user=current_user,
-        provider=PaystackProvider(),
-    )
+    try:
+        result = payment_crud.initialize_payment(
+            db=db,
+            order_id=order_id,
+            current_user=current_user,
+            provider=PaystackProvider(),
+        )
+    except PaymentProviderError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Payment provider is currently unavailable",
+        ) from exc
 
     if result is None:
         raise HTTPException(status_code=404, detail="Order not found")
@@ -105,12 +112,18 @@ def confirm_payment(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    result = payment_crud.confirm_payment(
-        db=db,
-        provider_reference=confirmation.provider_reference,
-        current_user=current_user,
-        provider=PaystackProvider(),
-    )
+    try:
+        result = payment_crud.confirm_payment(
+            db=db,
+            provider_reference=confirmation.provider_reference,
+            current_user=current_user,
+            provider=PaystackProvider(),
+        )
+    except PaymentProviderError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Payment provider is currently unavailable",
+        ) from exc
 
     if result is None:
         raise HTTPException(status_code=404, detail="Payment not found")
