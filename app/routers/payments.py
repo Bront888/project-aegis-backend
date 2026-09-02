@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_db
 from app.schemas import PaymentCreate, PaymentResponse, OrderTransition
 from app import payment_crud
-from app.security import get_current_active_user
+from app.security import get_current_active_user, require_admin, require_patient
 from app.models import User
 
 
@@ -95,7 +95,7 @@ def transition_payment(
     order_id: int,
     transition: OrderTransition,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_admin),
 ):
     result = payment_crud.transition_payment(
         db=db,
@@ -130,3 +130,38 @@ def transition_payment(
 
     return result
 
+
+@router.post(
+    "/payments/orders/{order_id}/cancel",
+    response_model=PaymentResponse,
+)
+def cancel_payment(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_patient),
+):
+    result = payment_crud.cancel_payment_for_patient(
+        db=db,
+        order_id=order_id,
+        current_user=current_user,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found",
+        )
+
+    if result == "payment_not_found":
+        raise HTTPException(
+            status_code=404,
+            detail="Payment not found",
+        )
+
+    if result == "invalid_transition":
+        raise HTTPException(
+            status_code=400,
+            detail="Payment cannot be cancelled from its current status",
+        )
+
+    return result
