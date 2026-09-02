@@ -1,4 +1,4 @@
-from datetime import timezone, datetime, timedelta
+from datetime import timezone, datetime
 
 from app.medication_safety import medication_requires_prescription
 from app.prescription_state import is_valid_prescription_transition
@@ -152,10 +152,3 @@ def complete_delivery(db: Session, order_id: int, current_user: User):
     if order.status != "out_for_delivery": return "order_not_out_for_delivery"
     if not is_valid_transition(order.status, "delivered"): return "invalid_transition"
     order.status = "delivered"; db.commit(); db.refresh(order); return order
-
-
-def cancel_stale_payments(db: Session):
-    """Cancel non-terminal payments older than the stale-payment window."""
-    from app.payment_crud import STALE_PAYMENT_HOURS
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=STALE_PAYMENT_HOURS)
-    return 0
