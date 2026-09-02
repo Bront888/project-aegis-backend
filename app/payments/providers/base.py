@@ -1,0 +1,25 @@
+from dataclasses import dataclass
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class PaymentIntent:
+    amount_kobo: int
+    currency: str
+    customer_email: str
+    reference: str
+
+
+@dataclass(frozen=True)
+class ProviderResult:
+    status: str
+    provider_reference: str
+    authorization_url: str | None = None
+    access_code: str | None = None
+    raw_status: str | None = None
+
+
+class PaymentProvider(Protocol):
+    def initialize(self, intent: PaymentIntent) -> ProviderResult:
+        """Initialize a payment using the provider's API."""
+        ...
