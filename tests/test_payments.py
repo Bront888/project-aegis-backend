@@ -343,3 +343,146 @@ def test_patient_cannot_cancel_successful_payment(client, db):
     )
 
     assert response.status_code == 400
+
+
+def test_patient_cannot_initialize_another_users_payment(client, db, monkeypatch):
+    owner = _patient(db, "init-owner@example.com", "08000000019")
+    other = _patient(db, "init-other@example.com", "08000000020")
+    order = _order(db, owner)
+    created = _create_payment(client, order, owner)
+    assert created.status_code == 201
+
+    response = client.post(
+        f"/payments/orders/{order.id}/initialize",
+        headers={"Authorization": f"Bearer {_token(other)}"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_admin_cannot_initialize_payment(client, db):
+    patient = _patient(db, "init-admin-patient@example.com", "08000000021")
+    admin = _admin(db, "init-admin@example.com", "08000000022")
+    order = _order(db, patient)
+    created = _create_payment(client, order, patient)
+    assert created.status_code == 201
+
+    response = client.post(
+        f"/payments/orders/{order.id}/initialize",
+        headers={"Authorization": f"Bearer {_token(admin)}"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_patient_cannot_confirm_another_users_payment(client, db, monkeypatch):
+    owner = _patient(db, "confirm-owner@example.com", "08000000023")
+    other = _patient(db, "confirm-other@example.com", "08000000024")
+    order = _order(db, owner)
+    created = _create_payment(client, order, owner)
+    assert created.status_code == 201
+
+    payment = (
+        db.query(Payment)
+        .filter(Payment.order_id == order.id)
+        .first()
+    )
+
+    payment.provider_reference = f"AEGIS-PAYMENT-{payment.id}"
+    payment.provider = "paystack"
+    db.commit()
+
+    response = client.post(
+        "/payments/confirm",
+        headers={"Authorization": f"Bearer {_token(other)}"},
+        json={"provider_reference": payment.provider_reference},
+    )
+
+    assert response.status_code == 403
+
+
+def test_patient_can_confirm_own_payment(client, db, monkeypatch):
+    patient = _patient(db, "confirm-own@example.com", "08000000025")
+    order = _order(db, patient)
+    created = _create_payment(client, order, patient)
+    assert created.status_code == 201
+
+    payment = (
+        db.query(Payment)
+        .filter(Payment.order_id == order.id)
+        .first()
+    )
+
+    payment.provider_reference = f"AEGIS-PAYMENT-{payment.id}"
+    payment.provider = "paystack"
+    db.commit()
+
+    class FakeProvider:
+        def verify(self, provider_reference):
+            from app.payments.providers.base import ProviderResult
+
+            return ProviderResult(
+                status="successful",
+                provider_reference=provider_reference,
+                amount_kobo=payment.amount_kobo,
+                raw_status="success",
+            )
+
+    monkeypatch.setattr(
+        "app.routers.payments.PaystackProvider",
+        FakeProvider,
+    )
+
+    response = client.post(
+        "/payments/confirm",
+        headers={"Authorization": f"Bearer {_token(patient)}"},
+        json={"provider_reference": payment.provider_reference},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "successful"
+
+
+def test_admin_can_confirm_another_users_payment(client, db, monkeypatch):
+    patient = _patient(db, "confirm-admin-patient@example.com", "08000000026")
+    admin = _admin(db, "confirm-admin@example.com", "08000000027")
+    order = _order(db, patient)
+    created = _create_payment(client, order, patient)
+    assert created.status_code == 201
+
+    payment = (
+        db.query(Payment)
+        .filter(Payment.order_id == order.id)
+        .first()
+    )
+
+    payment.provider_reference = f"AEGIS-PAYMENT-{payment.id}"
+    payment.provider = "paystack"
+    db.commit()
+
+    class FakeProvider:
+        def verify(self, provider_reference):
+            from app.payments.providers.base import ProviderResult
+
+            return ProviderResult(
+                status="successful",
+                provider_reference=provider_reference,
+                amount_kobo=payment.amount_kobo,
+                raw_status="success",
+            )
+
+    monkeypatch.setattr(
+        "app.routers.payments.PaystackProvider",
+        FakeProvider,
+    )
+
+    response = client.post(
+        "/payments/confirm",
+        headers={"Authorization": f"Bearer {_token(admin)}"},
+        json={"provider_reference": payment.provider_reference},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "successful"
+
+
