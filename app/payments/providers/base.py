@@ -2,6 +2,10 @@ from dataclasses import dataclass
 from typing import Protocol
 
 
+class PaymentProviderError(RuntimeError):
+    """Raised when a payment provider cannot complete an API operation."""
+
+
 @dataclass(frozen=True)
 class PaymentIntent:
     amount_kobo: int
