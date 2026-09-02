@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from app.models import Payment, User
+from app.models import Order, Payment, Pharmacy, User
 from app.payment_crud import STALE_PAYMENT_HOURS, cancel_stale_payments
 
 
@@ -18,8 +18,21 @@ def _patient(db):
 
 
 def _payment(db, patient, status, created_at):
+    pharmacy = Pharmacy(name=f"Stale Pharmacy {created_at.timestamp()}", city="Lagos")
+    db.add(pharmacy)
+    db.flush()
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=1,
+    )
+    db.add(order)
+    db.flush()
+
     payment = Payment(
-        order_id=created_at.microsecond,
+        order_id=order.id,
         patient_id=patient.id,
         amount_kobo=150000,
         currency="NGN",
