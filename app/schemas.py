@@ -140,7 +140,7 @@ class PrescriptionReview(BaseModel):
 
 
 class PaymentCreate(BaseModel):
-    amount_kobo: int
+    amount: int
     idempotency_key: str | None = None
 
 
