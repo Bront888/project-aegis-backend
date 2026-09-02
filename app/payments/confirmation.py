@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from app.models import Payment
+from app.models import Payment, User
 from app.payment_state import is_valid_payment_transition
 from app.payments.providers.base import PaymentProvider
 
@@ -9,6 +9,7 @@ def confirm_payment_by_reference(
     db: Session,
     provider_reference: str,
     provider: PaymentProvider,
+    current_user: User | None = None,
 ):
     payment = (
         db.query(Payment)
@@ -18,6 +19,10 @@ def confirm_payment_by_reference(
 
     if payment is None:
         return None
+
+    if current_user is not None:
+        if payment.patient_id != current_user.id and current_user.role != "admin":
+            return "forbidden"
 
     if payment.status in {"successful", "failed", "cancelled"}:
         return payment
