@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import PAYSTACK_SECRET_KEY
 from app.dependencies import get_db
-from app import payment_crud
+from app.payments.confirmation import confirm_payment_by_reference
 from app.payments.providers.paystack import PaystackProvider
 
 
@@ -58,7 +58,7 @@ async def paystack_webhook(
     if not provider_reference:
         return {"status": "ignored"}
 
-    result = payment_crud.confirm_payment_by_reference(
+    result = confirm_payment_by_reference(
         db=db,
         provider_reference=provider_reference,
         provider=PaystackProvider(),
