@@ -131,3 +131,28 @@ class PrescriptionAudit(Base):
         default=lambda: datetime.now(timezone.utc),
     )
     notes = mapped_column(String, nullable=True)
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+
+    id = mapped_column(Integer, primary_key=True, index=True)
+    order_id = mapped_column(ForeignKey("orders.id"), unique=True, nullable=False)
+    patient_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    amount_kobo = mapped_column(Integer, nullable=False)
+    currency = mapped_column(String, nullable=False, default="NGN")
+    status = mapped_column(String, nullable=False, default="pending")
+    provider = mapped_column(String, nullable=True)
+    provider_reference = mapped_column(String, nullable=True, unique=True)
+    idempotency_key = mapped_column(String, nullable=True, unique=True)
+    created_at = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    updated_at = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
