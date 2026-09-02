@@ -1,7 +1,7 @@
 import httpx
 
 from app.config import PAYSTACK_SECRET_KEY
-from app.payments.providers.base import PaymentIntent, ProviderResult
+from app.payments.providers.base import PaymentIntent, PaymentProviderError, ProviderResult
 
 
 PAYSTACK_BASE_URL = "https://api.paystack.co"
@@ -13,30 +13,34 @@ class PaystackProvider:
         self.client = client or httpx.Client(timeout=PAYSTACK_TIMEOUT_SECONDS)
 
     def initialize(self, intent: PaymentIntent) -> ProviderResult:
-        response = self.client.post(
-            f"{PAYSTACK_BASE_URL}/transaction/initialize",
-            headers={
-                "Authorization": f"Bearer {PAYSTACK_SECRET_KEY}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "amount": intent.amount_kobo,
-                "currency": intent.currency,
-                "email": intent.customer_email,
-                "reference": intent.reference,
-            },
-        )
-
-        response.raise_for_status()
-        payload = response.json()
+        try:
+            response = self.client.post(
+                f"{PAYSTACK_BASE_URL}/transaction/initialize",
+                headers={
+                    "Authorization": f"Bearer {PAYSTACK_SECRET_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "amount": intent.amount_kobo,
+                    "currency": intent.currency,
+                    "email": intent.customer_email,
+                    "reference": intent.reference,
+                },
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except httpx.HTTPError as exc:
+            raise PaymentProviderError("Paystack initialization request failed") from exc
 
         if not payload.get("status"):
-            raise RuntimeError(payload.get("message", "Paystack initialization failed"))
+            raise PaymentProviderError(
+                payload.get("message", "Paystack initialization failed")
+            )
 
         data = payload.get("data") or {}
         provider_reference = data.get("reference")
         if not provider_reference:
-            raise RuntimeError("Paystack response missing transaction reference")
+            raise PaymentProviderError("Paystack response missing transaction reference")
 
         return ProviderResult(
             status="pending",
@@ -46,23 +50,27 @@ class PaystackProvider:
         )
 
     def verify(self, provider_reference: str) -> ProviderResult:
-        response = self.client.get(
-            f"{PAYSTACK_BASE_URL}/transaction/verify/{provider_reference}",
-            headers={
-                "Authorization": f"Bearer {PAYSTACK_SECRET_KEY}",
-            },
-        )
-
-        response.raise_for_status()
-        payload = response.json()
+        try:
+            response = self.client.get(
+                f"{PAYSTACK_BASE_URL}/transaction/verify/{provider_reference}",
+                headers={
+                    "Authorization": f"Bearer {PAYSTACK_SECRET_KEY}",
+                },
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except httpx.HTTPError as exc:
+            raise PaymentProviderError("Paystack verification request failed") from exc
 
         if not payload.get("status"):
-            raise RuntimeError(payload.get("message", "Paystack verification failed"))
+            raise PaymentProviderError(
+                payload.get("message", "Paystack verification failed")
+            )
 
         data = payload.get("data") or {}
         returned_reference = data.get("reference")
         if not returned_reference:
-            raise RuntimeError("Paystack response missing transaction reference")
+            raise PaymentProviderError("Paystack response missing transaction reference")
 
         raw_status = data.get("status")
         status_mapping = {
@@ -77,7 +85,9 @@ class PaystackProvider:
         }
         domain_status = status_mapping.get(raw_status)
         if domain_status is None:
-            raise RuntimeError(f"Unsupported Paystack transaction status: {raw_status}")
+            raise PaymentProviderError(
+                f"Unsupported Paystack transaction status: {raw_status}"
+            )
 
         return ProviderResult(
             status=domain_status,
