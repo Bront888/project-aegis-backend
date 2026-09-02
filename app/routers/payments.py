@@ -12,7 +12,7 @@ from app.schemas import (
 )
 from app import payment_crud
 from app.security import get_current_active_user, require_admin, require_patient
-from app.models import User
+from app.models import Payment, User
 from app.payments.providers.paystack import PaystackProvider
 from app.payments.reconciliation import reconcile_payment
 
@@ -159,8 +159,8 @@ def reconcile_payment_endpoint(
     current_user: User = Depends(require_admin),
 ):
     payment = (
-        db.query(payment_crud.Payment)
-        .filter(payment_crud.Payment.order_id == order_id)
+        db.query(Payment)
+        .filter(Payment.order_id == order_id)
         .first()
     )
 
