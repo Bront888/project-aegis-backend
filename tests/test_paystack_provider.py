@@ -14,12 +14,7 @@ def test_paystack_initialize_returns_provider_result():
         assert request.method == "POST"
         assert str(request.url) == "https://api.paystack.co/transaction/initialize"
         assert request.headers["Authorization"] == "Bearer "
-        assert request.json() == {
-            "amount": 250000,
-            "currency": "NGN",
-            "email": "patient@example.com",
-            "reference": "AEGIS-ORDER-1",
-        }
+        assert request.content == b'{"amount":250000,"currency":"NGN","email":"patient@example.com","reference":"AEGIS-ORDER-1"}'
         return httpx.Response(
             200,
             json={
