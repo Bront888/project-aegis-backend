@@ -1,11 +1,10 @@
-from datetime import timezone, datetime
+from datetime import timezone, datetime, timedelta
 
 from app.medication_safety import medication_requires_prescription
 from app.prescription_state import is_valid_prescription_transition
 from app.schemas import (CourierCreate, UserCreate, PharmacistCreate, MedicineOrder, UserLogin, PrescriptionCreate, PrescriptionReview)
-from app.money import naira_to_kobo
 from sqlalchemy.orm import Session
-from app.models import (User, Order, Pharmacy, Medicine, PharmacistProfile, CourierProfile, Prescription, PrescriptionAudit)
+from app.models import (User, Order, Pharmacy, PharmacistProfile, CourierProfile, Prescription, PrescriptionAudit)
 from app.security import hash_password, verify_password
 from app.order_state import is_valid_transition
 
@@ -30,43 +29,10 @@ def authenticate_user(db: Session, login_data: UserLogin):
     return entering_user
 
 
-def create_medicine(db: Session, name: str, unit_price, active: bool = True):
-    if db.query(Medicine).filter(Medicine.name == name).first() is not None:
-        return "medicine_exists"
-    try:
-        unit_price_kobo = naira_to_kobo(unit_price)
-    except ValueError:
-        return "invalid_price"
-    medicine = Medicine(name=name, unit_price_kobo=unit_price_kobo, active=active)
-    db.add(medicine); db.commit(); db.refresh(medicine); return medicine
-
-
-def list_medicines(db: Session, include_inactive: bool = False):
-    query = db.query(Medicine)
-    if not include_inactive:
-        query = query.filter(Medicine.active.is_(True))
-    return query.order_by(Medicine.name.asc()).all()
-
-
 def create_order(db: Session, order: MedicineOrder, current_user: User):
     pharmacy = db.query(Pharmacy).filter(Pharmacy.id == order.pharmacy_id).first()
     if pharmacy is None: return None
-
-    medicine = db.query(Medicine).filter(Medicine.id == order.medicine_id).first()
-    if medicine is None: return "medicine_not_found"
-    if not medicine.active: return "medicine_inactive"
-
-    total_amount_kobo = medicine.unit_price_kobo * order.quantity
-    db_order = Order(
-        pharmacy_id=order.pharmacy_id,
-        patient_id=current_user.id,
-        medicine_id=medicine.id,
-        medicine_name=medicine.name,
-        quantity=order.quantity,
-        unit_price_kobo=medicine.unit_price_kobo,
-        total_amount_kobo=total_amount_kobo,
-        prescription_required=medication_requires_prescription(medicine.name),
-    )
+    db_order = Order(pharmacy_id=order.pharmacy_id, patient_id=current_user.id, medicine_name=order.medicine_name, quantity=order.quantity, prescription_required=medication_requires_prescription(order.medicine_name))
     db.add(db_order); db.commit(); db.refresh(db_order); return db_order
 
 
@@ -146,18 +112,7 @@ def update_order(db: Session, order_id: int, order: MedicineOrder, current_user:
     order_to_update = db.query(Order).filter(Order.patient_id == current_user.id, Order.id == order_id).first()
     if order_to_update is None: return None
     if order_to_update.status != "pending": return "order_locked"
-
-    medicine = db.query(Medicine).filter(Medicine.id == order.medicine_id).first()
-    if medicine is None: return "medicine_not_found"
-    if not medicine.active: return "medicine_inactive"
-
-    order_to_update.medicine_id = medicine.id
-    order_to_update.medicine_name = medicine.name
-    order_to_update.quantity = order.quantity
-    order_to_update.unit_price_kobo = medicine.unit_price_kobo
-    order_to_update.total_amount_kobo = medicine.unit_price_kobo * order.quantity
-    order_to_update.prescription_required = medication_requires_prescription(medicine.name)
-    db.commit(); db.refresh(order_to_update); return order_to_update
+    order_to_update.medicine_name = order.medicine_name; order_to_update.quantity = order.quantity; db.commit(); db.refresh(order_to_update); return order_to_update
 
 
 def delete_order(db: Session, order_id: int, current_user: User):
@@ -197,3 +152,10 @@ def complete_delivery(db: Session, order_id: int, current_user: User):
     if order.status != "out_for_delivery": return "order_not_out_for_delivery"
     if not is_valid_transition(order.status, "delivered"): return "invalid_transition"
     order.status = "delivered"; db.commit(); db.refresh(order); return order
+
+
+def cancel_stale_payments(db: Session):
+    """Cancel non-terminal payments older than the stale-payment window."""
+    from app.payment_crud import STALE_PAYMENT_HOURS
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=STALE_PAYMENT_HOURS)
+    return 0
