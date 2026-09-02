@@ -49,13 +49,25 @@ async def paystack_webhook(
             detail="Invalid webhook payload",
         ) from exc
 
+    if not isinstance(event, dict):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid webhook payload shape",
+        )
+
     if event.get("event") != "charge.success":
         return {"status": "ignored"}
 
-    data = event.get("data") or {}
+    data = event.get("data")
+    if not isinstance(data, dict):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid webhook payload shape",
+        )
+
     provider_reference = data.get("reference")
 
-    if not provider_reference:
+    if not provider_reference or not isinstance(provider_reference, str):
         return {"status": "ignored"}
 
     result = confirm_payment_by_reference(
