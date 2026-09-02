@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Order, Payment, User
 from app.payment_state import is_valid_payment_transition
+from app.payments.providers.base import PaymentIntent, PaymentProvider
 
 
 def create_payment_for_order(
@@ -57,6 +58,109 @@ def create_payment_for_order(
     )
 
     db.add(payment)
+    db.commit()
+    db.refresh(payment)
+
+    return payment
+
+
+def initialize_payment(
+    db: Session,
+    order_id: int,
+    current_user: User,
+    provider: PaymentProvider,
+):
+    order = (
+        db.query(Order)
+        .filter(
+            Order.id == order_id,
+            Order.patient_id == current_user.id,
+        )
+        .first()
+    )
+
+    if order is None:
+        return None
+
+    payment = (
+        db.query(Payment)
+        .filter(Payment.order_id == order.id)
+        .first()
+    )
+
+    if payment is None:
+        return "payment_not_found"
+
+    if payment.provider_reference is not None:
+        return payment
+
+    reference = f"AEGIS-PAYMENT-{payment.id}"
+    result = provider.initialize(
+        PaymentIntent(
+            amount_kobo=payment.amount_kobo,
+            currency=payment.currency,
+            customer_email=current_user.email,
+            reference=reference,
+        )
+    )
+
+    payment.provider = "paystack"
+    payment.provider_reference = result.provider_reference
+    db.commit()
+    db.refresh(payment)
+
+    return payment, result
+
+
+def confirm_payment(
+    db: Session,
+    provider_reference: str,
+    current_user: User,
+    provider: PaymentProvider,
+):
+    payment = (
+        db.query(Payment)
+        .filter(Payment.provider_reference == provider_reference)
+        .first()
+    )
+
+    if payment is None:
+        return None
+
+    if payment.patient_id != current_user.id and current_user.role != "admin":
+        return "forbidden"
+
+    if payment.status in {"successful", "failed", "cancelled"}:
+        return payment
+
+    result = provider.verify(provider_reference)
+
+    if result.provider_reference != provider_reference:
+        return "reference_mismatch"
+
+    if result.amount_kobo != payment.amount_kobo:
+        return "amount_mismatch"
+
+    if result.status == payment.status:
+        return payment
+
+    if result.status == "successful":
+        if payment.status == "pending":
+            if not is_valid_payment_transition(payment.status, "processing"):
+                return "invalid_transition"
+            payment.status = "processing"
+
+        if not is_valid_payment_transition(payment.status, "successful"):
+            return "invalid_transition"
+
+        payment.status = "successful"
+    elif result.status in {"processing", "failed"}:
+        if not is_valid_payment_transition(payment.status, result.status):
+            return "invalid_transition"
+        payment.status = result.status
+    else:
+        return "invalid_transition"
+
     db.commit()
     db.refresh(payment)
 
