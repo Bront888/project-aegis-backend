@@ -81,5 +81,6 @@ class PaystackProvider:
         return ProviderResult(
             status=domain_status,
             provider_reference=returned_reference,
+            amount_kobo=data.get("amount"),
             raw_status=raw_status,
         )
