@@ -7,6 +7,15 @@ class Base(DeclarativeBase):
     pass
 
 
+class Medicine(Base):
+    __tablename__ = "medicines"
+
+    id = mapped_column(Integer, primary_key=True)
+    name = mapped_column(String, nullable=False, unique=True)
+    unit_price_kobo = mapped_column(Integer, nullable=False)
+    active = mapped_column(Boolean, nullable=False, default=True)
+
+
 class Order(Base):
     __tablename__ = "orders"
 
@@ -14,8 +23,11 @@ class Order(Base):
     patient_id = mapped_column(ForeignKey("users.id"), nullable=False)
     pharmacy_id = mapped_column(ForeignKey("pharmacies.id"), nullable=False)
     courier_id = mapped_column(ForeignKey("users.id"), nullable=True)
+    medicine_id = mapped_column(ForeignKey("medicines.id"), nullable=True)
     medicine_name = mapped_column(String, nullable=False)
     quantity = mapped_column(Integer, nullable=False)
+    unit_price_kobo = mapped_column(Integer, nullable=True)
+    total_amount_kobo = mapped_column(Integer, nullable=True)
     prescription_required = mapped_column(Boolean, nullable=False, default=False)
     # created_at = mapped_column(datetime, nullable=False, default=datetime.utcnow)
     # updated_at = mapped_column(datetime, nullable=True, onupdate=datetime.utcnow)
