@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from app.payments.providers.base import PaymentIntent
+from app.payments.providers.base import PaymentIntent, PaymentProviderError
 from app.payments.providers.paystack import PaystackProvider
 
 
@@ -45,7 +45,7 @@ def test_paystack_initialize_returns_provider_result():
     assert result.access_code == "test_access_code"
 
 
-def test_paystack_initialize_raises_for_provider_error():
+def test_paystack_initialize_normalizes_http_error():
     def handler(request: httpx.Request):
         return httpx.Response(
             400,
@@ -57,7 +57,24 @@ def test_paystack_initialize_raises_for_provider_error():
 
     provider = PaystackProvider(client=make_client(handler))
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(PaymentProviderError, match="Paystack initialization request failed"):
+        provider.initialize(
+            PaymentIntent(
+                amount_kobo=250000,
+                currency="NGN",
+                customer_email="patient@example.com",
+                reference="AEGIS-ORDER-1",
+            )
+        )
+
+
+def test_paystack_initialize_normalizes_network_error():
+    def handler(request: httpx.Request):
+        raise httpx.ConnectError("connection failed", request=request)
+
+    provider = PaystackProvider(client=make_client(handler))
+
+    with pytest.raises(PaymentProviderError, match="Paystack initialization request failed"):
         provider.initialize(
             PaymentIntent(
                 amount_kobo=250000,
@@ -84,7 +101,7 @@ def test_paystack_initialize_rejects_success_response_without_reference():
 
     provider = PaystackProvider(client=make_client(handler))
 
-    with pytest.raises(RuntimeError, match="missing transaction reference"):
+    with pytest.raises(PaymentProviderError, match="missing transaction reference"):
         provider.initialize(
             PaymentIntent(
                 amount_kobo=250000,
@@ -107,7 +124,7 @@ def test_paystack_initialize_rejects_unsuccessful_provider_payload():
 
     provider = PaystackProvider(client=make_client(handler))
 
-    with pytest.raises(RuntimeError, match="Invalid request"):
+    with pytest.raises(PaymentProviderError, match="Invalid request"):
         provider.initialize(
             PaymentIntent(
                 amount_kobo=250000,
@@ -144,6 +161,26 @@ def test_paystack_verify_returns_domain_result():
     assert result.raw_status == "success"
     assert result.provider_reference == "AEGIS-ORDER-1"
     assert result.amount_kobo == 250000
+
+
+def test_paystack_verify_normalizes_http_error():
+    def handler(request: httpx.Request):
+        return httpx.Response(500, json={"status": False, "message": "Server error"})
+
+    provider = PaystackProvider(client=make_client(handler))
+
+    with pytest.raises(PaymentProviderError, match="Paystack verification request failed"):
+        provider.verify("AEGIS-ORDER-1")
+
+
+def test_paystack_verify_normalizes_network_error():
+    def handler(request: httpx.Request):
+        raise httpx.ConnectTimeout("timed out", request=request)
+
+    provider = PaystackProvider(client=make_client(handler))
+
+    with pytest.raises(PaymentProviderError, match="Paystack verification request failed"):
+        provider.verify("AEGIS-ORDER-1")
 
 
 def test_paystack_verify_maps_processing_status():
@@ -184,7 +221,7 @@ def test_paystack_verify_rejects_unknown_status():
 
     provider = PaystackProvider(client=make_client(handler))
 
-    with pytest.raises(RuntimeError, match="Unsupported Paystack transaction status"):
+    with pytest.raises(PaymentProviderError, match="Unsupported Paystack transaction status"):
         provider.verify("AEGIS-ORDER-1")
 
 
@@ -203,5 +240,5 @@ def test_paystack_verify_rejects_missing_reference():
 
     provider = PaystackProvider(client=make_client(handler))
 
-    with pytest.raises(RuntimeError, match="missing transaction reference"):
+    with pytest.raises(PaymentProviderError, match="missing transaction reference"):
         provider.verify("AEGIS-ORDER-1")
