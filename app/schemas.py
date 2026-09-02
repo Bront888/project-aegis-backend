@@ -1,5 +1,7 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+from decimal import Decimal
 from datetime import date, datetime
+
 
 class UserCreate(BaseModel):
     full_name: str
@@ -34,16 +36,33 @@ class LoginResponse(UserResponse):
     token_type: str
 
 
+class MedicineCreate(BaseModel):
+    name: str
+    unit_price: Decimal = Field(gt=0)
+
+
+class MedicineResponse(BaseModel):
+    id: int
+    name: str
+    unit_price_kobo: int
+    active: bool
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class MedicineOrder(BaseModel):
-    medicine_name: str
-    quantity: int
+    medicine_id: int
+    quantity: int = Field(gt=0)
     pharmacy_id: int
 
 
 class OrderResponse(BaseModel):
     id: int
+    medicine_id: int | None = None
     medicine_name: str
     quantity: int
+    unit_price_kobo: int | None = None
+    total_amount_kobo: int | None = None
     status: str
 
     model_config = ConfigDict(from_attributes=True)
@@ -140,7 +159,6 @@ class PrescriptionReview(BaseModel):
 
 
 class PaymentCreate(BaseModel):
-    amount_kobo: int
     idempotency_key: str | None = None
 
 
