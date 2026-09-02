@@ -1,6 +1,7 @@
 import httpx
 import pytest
 
+from app.config import PAYSTACK_SECRET_KEY
 from app.payments.providers.base import PaymentIntent, PaymentProviderError
 from app.payments.providers.paystack import PaystackProvider
 
@@ -13,7 +14,7 @@ def test_paystack_initialize_returns_provider_result():
     def handler(request: httpx.Request):
         assert request.method == "POST"
         assert str(request.url) == "https://api.paystack.co/transaction/initialize"
-        assert request.headers["Authorization"] == "Bearer "
+        assert request.headers["Authorization"] == f"Bearer {PAYSTACK_SECRET_KEY}"
         assert request.content == b'{"amount":250000,"currency":"NGN","email":"patient@example.com","reference":"AEGIS-ORDER-1"}'
         return httpx.Response(
             200,
@@ -139,7 +140,7 @@ def test_paystack_verify_returns_domain_result():
     def handler(request: httpx.Request):
         assert request.method == "GET"
         assert str(request.url) == "https://api.paystack.co/transaction/verify/AEGIS-ORDER-1"
-        assert request.headers["Authorization"] == "Bearer "
+        assert request.headers["Authorization"] == f"Bearer {PAYSTACK_SECRET_KEY}"
         return httpx.Response(
             200,
             json={
