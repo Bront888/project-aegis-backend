@@ -2,10 +2,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
-from app.schemas import PaymentCreate, PaymentResponse, OrderTransition
+from app.schemas import (
+    PaymentConfirmation,
+    PaymentCreate,
+    PaymentInitializationResponse,
+    PaymentResponse,
+    OrderTransition,
+)
 from app import payment_crud
 from app.security import get_current_active_user, require_admin, require_patient
 from app.models import User
+from app.payments.providers.paystack import PaystackProvider
 
 
 router = APIRouter()
@@ -31,28 +38,88 @@ def create_payment(
     )
 
     if result is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Order not found",
-        )
-
+        raise HTTPException(status_code=404, detail="Order not found")
     if result == "invalid_amount":
-        raise HTTPException(
-            status_code=400,
-            detail="Payment amount must be greater than zero",
-        )
-
+        raise HTTPException(status_code=400, detail="Payment amount must be greater than zero")
     if result == "payment_exists":
-        raise HTTPException(
-            status_code=409,
-            detail="Payment already exists for this order",
-        )
-
+        raise HTTPException(status_code=409, detail="Payment already exists for this order")
     if result == "idempotency_key_conflict":
-        raise HTTPException(
-            status_code=409,
-            detail="Idempotency key already belongs to another payment",
-        )
+        raise HTTPException(status_code=409, detail="Idempotency key already belongs to another payment")
+
+    return result
+
+
+@router.post(
+    "/payments/orders/{order_id}/initialize",
+    response_model=PaymentInitializationResponse,
+)
+def initialize_payment(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_patient),
+):
+    result = payment_crud.initialize_payment(
+        db=db,
+        order_id=order_id,
+        current_user=current_user,
+        provider=PaystackProvider(),
+    )
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if result == "payment_not_found":
+        raise HTTPException(status_code=404, detail="Payment not found")
+
+    payment, provider_result = result if isinstance(result, tuple) else (result, None)
+
+    if provider_result is None:
+        raise HTTPException(status_code=409, detail="Payment is already initialized")
+
+    if provider_result.authorization_url is None or provider_result.access_code is None:
+        raise HTTPException(status_code=502, detail="Payment provider returned incomplete checkout data")
+
+    return {
+        "id": payment.id,
+        "order_id": payment.order_id,
+        "patient_id": payment.patient_id,
+        "amount_kobo": payment.amount_kobo,
+        "currency": payment.currency,
+        "status": payment.status,
+        "provider": payment.provider,
+        "provider_reference": payment.provider_reference,
+        "created_at": payment.created_at,
+        "updated_at": payment.updated_at,
+        "authorization_url": provider_result.authorization_url,
+        "access_code": provider_result.access_code,
+    }
+
+
+@router.post(
+    "/payments/confirm",
+    response_model=PaymentResponse,
+)
+def confirm_payment(
+    confirmation: PaymentConfirmation,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    result = payment_crud.confirm_payment(
+        db=db,
+        provider_reference=confirmation.provider_reference,
+        current_user=current_user,
+        provider=PaystackProvider(),
+    )
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    if result == "forbidden":
+        raise HTTPException(status_code=403, detail="Not authorized to confirm this payment")
+    if result == "reference_mismatch":
+        raise HTTPException(status_code=502, detail="Payment provider reference mismatch")
+    if result == "amount_mismatch":
+        raise HTTPException(status_code=400, detail="Payment amount does not match order payment")
+    if result == "invalid_transition":
+        raise HTTPException(status_code=400, detail="Invalid payment status transition")
 
     return result
 
@@ -73,16 +140,9 @@ def get_payment(
     )
 
     if result is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Order or payment not found",
-        )
-
+        raise HTTPException(status_code=404, detail="Order or payment not found")
     if result == "forbidden":
-        raise HTTPException(
-            status_code=403,
-            detail="Not authorized to view this payment",
-        )
+        raise HTTPException(status_code=403, detail="Not authorized to view this payment")
 
     return result
 
@@ -105,28 +165,13 @@ def transition_payment(
     )
 
     if result is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Order not found",
-        )
-
+        raise HTTPException(status_code=404, detail="Order not found")
     if result == "forbidden":
-        raise HTTPException(
-            status_code=403,
-            detail="Not authorized to transition this payment",
-        )
-
+        raise HTTPException(status_code=403, detail="Not authorized to transition this payment")
     if result == "payment_not_found":
-        raise HTTPException(
-            status_code=404,
-            detail="Payment not found",
-        )
-
+        raise HTTPException(status_code=404, detail="Payment not found")
     if result == "invalid_transition":
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid payment status transition",
-        )
+        raise HTTPException(status_code=400, detail="Invalid payment status transition")
 
     return result
 
@@ -147,21 +192,10 @@ def cancel_payment(
     )
 
     if result is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Order not found",
-        )
-
+        raise HTTPException(status_code=404, detail="Order not found")
     if result == "payment_not_found":
-        raise HTTPException(
-            status_code=404,
-            detail="Payment not found",
-        )
-
+        raise HTTPException(status_code=404, detail="Payment not found")
     if result == "invalid_transition":
-        raise HTTPException(
-            status_code=400,
-            detail="Payment cannot be cancelled from its current status",
-        )
+        raise HTTPException(status_code=400, detail="Payment cannot be cancelled from its current status")
 
     return result
