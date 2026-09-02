@@ -6,6 +6,7 @@ from app.schemas import (
     PaymentConfirmation,
     PaymentCreate,
     PaymentInitializationResponse,
+    PaymentReconciliationResponse,
     PaymentResponse,
     OrderTransition,
 )
@@ -13,6 +14,7 @@ from app import payment_crud
 from app.security import get_current_active_user, require_admin, require_patient
 from app.models import User
 from app.payments.providers.paystack import PaystackProvider
+from app.payments.reconciliation import reconcile_payment
 
 
 router = APIRouter()
@@ -143,6 +145,36 @@ def get_payment(
         raise HTTPException(status_code=404, detail="Order or payment not found")
     if result == "forbidden":
         raise HTTPException(status_code=403, detail="Not authorized to view this payment")
+
+    return result
+
+
+@router.get(
+    "/payments/orders/{order_id}/reconcile",
+    response_model=PaymentReconciliationResponse,
+)
+def reconcile_payment_endpoint(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    payment = (
+        db.query(payment_crud.Payment)
+        .filter(payment_crud.Payment.order_id == order_id)
+        .first()
+    )
+
+    if payment is None:
+        raise HTTPException(status_code=404, detail="Payment not found")
+
+    if payment.provider_reference is None:
+        raise HTTPException(status_code=409, detail="Payment is not initialized with a provider reference")
+
+    result = reconcile_payment(
+        db=db,
+        provider_reference=payment.provider_reference,
+        provider=PaystackProvider(),
+    )
 
     return result
 
