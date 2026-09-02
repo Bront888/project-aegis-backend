@@ -35,15 +35,14 @@ def create_payment(
     result = payment_crud.create_payment_for_order(
         db=db,
         order_id=order_id,
-        amount_kobo=payment.amount_kobo,
         current_user=current_user,
         idempotency_key=payment.idempotency_key,
     )
 
     if result is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    if result == "invalid_amount":
-        raise HTTPException(status_code=400, detail="Payment amount must be greater than zero")
+    if result == "order_amount_unavailable":
+        raise HTTPException(status_code=409, detail="Order does not have a valid payment amount")
     if result == "payment_exists":
         raise HTTPException(status_code=409, detail="Payment already exists for this order")
     if result == "idempotency_key_conflict":
@@ -78,6 +77,8 @@ def initialize_payment(
         raise HTTPException(status_code=404, detail="Order not found")
     if result == "payment_not_found":
         raise HTTPException(status_code=404, detail="Payment not found")
+    if result == "payment_amount_mismatch":
+        raise HTTPException(status_code=409, detail="Payment amount does not match order total")
 
     payment, provider_result = result if isinstance(result, tuple) else (result, None)
 
