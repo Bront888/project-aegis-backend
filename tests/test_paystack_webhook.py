@@ -5,7 +5,6 @@ import json
 from app.models import Order, Payment, Pharmacy, User
 from app.payments import webhooks
 from app.payments.providers.base import ProviderResult
-from app.security import create_access_token
 
 
 class FakePaystackProvider:
@@ -81,6 +80,103 @@ def test_paystack_webhook_rejects_invalid_signature(client, db, monkeypatch):
     assert response.status_code == 401
 
 
+def test_paystack_webhook_rejects_malformed_json(client, db, monkeypatch):
+    monkeypatch.setattr(webhooks, "PAYSTACK_SECRET_KEY", "test-secret")
+
+    body = b'{"event":"charge.success",'
+    signature = hmac.new(b"test-secret", body, hashlib.sha512).hexdigest()
+
+    response = client.post(
+        "/payments/webhooks/paystack",
+        content=body,
+        headers={"x-paystack-signature": signature},
+    )
+
+    assert response.status_code == 400
+
+
+def test_paystack_webhook_rejects_non_object_json(client, db, monkeypatch):
+    monkeypatch.setattr(webhooks, "PAYSTACK_SECRET_KEY", "test-secret")
+
+    body = b"[]"
+    signature = hmac.new(b"test-secret", body, hashlib.sha512).hexdigest()
+
+    response = client.post(
+        "/payments/webhooks/paystack",
+        content=body,
+        headers={"x-paystack-signature": signature},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid webhook payload shape"
+
+
+def test_paystack_webhook_ignores_missing_event(client, db, monkeypatch):
+    monkeypatch.setattr(webhooks, "PAYSTACK_SECRET_KEY", "test-secret")
+
+    body, signature = _signed_payload({}, "test-secret")
+    response = client.post(
+        "/payments/webhooks/paystack",
+        content=body,
+        headers={"x-paystack-signature": signature},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ignored"}
+
+
+def test_paystack_webhook_rejects_invalid_data_shape(client, db, monkeypatch):
+    monkeypatch.setattr(webhooks, "PAYSTACK_SECRET_KEY", "test-secret")
+
+    payload = {"event": "charge.success", "data": []}
+    body, signature = _signed_payload(payload, "test-secret")
+
+    response = client.post(
+        "/payments/webhooks/paystack",
+        content=body,
+        headers={"x-paystack-signature": signature},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid webhook payload shape"
+
+
+def test_paystack_webhook_ignores_missing_reference(client, db, monkeypatch):
+    monkeypatch.setattr(webhooks, "PAYSTACK_SECRET_KEY", "test-secret")
+
+    body, signature = _signed_payload(
+        {"event": "charge.success", "data": {}},
+        "test-secret",
+    )
+
+    response = client.post(
+        "/payments/webhooks/paystack",
+        content=body,
+        headers={"x-paystack-signature": signature},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ignored"}
+
+
+def test_paystack_webhook_ignores_non_string_reference(client, db, monkeypatch):
+    monkeypatch.setattr(webhooks, "PAYSTACK_SECRET_KEY", "test-secret")
+
+    body, signature = _signed_payload(
+        {"event": "charge.success", "data": {"reference": 123}},
+        "test-secret",
+    )
+
+    response = client.post(
+        "/payments/webhooks/paystack",
+        content=body,
+        headers={"x-paystack-signature": signature},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ignored"}
+
+
 def test_paystack_webhook_processes_charge_success(client, db, monkeypatch):
     monkeypatch.setattr(webhooks, "PAYSTACK_SECRET_KEY", "test-secret")
     monkeypatch.setattr(webhooks, "PaystackProvider", FakePaystackProvider)
@@ -135,6 +231,30 @@ def test_paystack_webhook_is_idempotent_for_repeated_success(client, db, monkeyp
 
     db.refresh(payment)
     assert payment.status == "successful"
+
+
+def test_paystack_webhook_ignores_unknown_payment_reference(client, db, monkeypatch):
+    monkeypatch.setattr(webhooks, "PAYSTACK_SECRET_KEY", "test-secret")
+    provider = FakePaystackProvider()
+    monkeypatch.setattr(webhooks, "PaystackProvider", lambda: provider)
+
+    body, signature = _signed_payload(
+        {
+            "event": "charge.success",
+            "data": {"reference": "UNKNOWN-PAYMENT-REF"},
+        },
+        "test-secret",
+    )
+
+    response = client.post(
+        "/payments/webhooks/paystack",
+        content=body,
+        headers={"x-paystack-signature": signature},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ignored"}
+    assert provider.calls == 0
 
 
 def test_paystack_webhook_ignores_other_events(client, db, monkeypatch):
