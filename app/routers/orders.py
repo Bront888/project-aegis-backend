@@ -18,12 +18,10 @@ def create_order(
 
     if created_order is None:
         raise HTTPException(status_code=404, detail="Pharmacy not found")
-    if created_order == "medicine_not_found":
-        raise HTTPException(status_code=404, detail="Medicine not found")
-    if created_order == "medicine_inactive":
-        raise HTTPException(status_code=409, detail="Medicine is not currently available")
     
     return created_order
+
+
 
 
 @router.post("/orders/{order_id}/transition", response_model=OrderResponse)
@@ -209,6 +207,8 @@ def get_orders(
     return orders
 
 
+
+
 @router.get("/orders/{order_id}", response_model=OrderResponse)
 def get_order(
     order_id: int,
@@ -237,10 +237,6 @@ def update_order(
             status_code=409,
             detail="Order cannot be updated after processing has started",
         )
-    if order_to_update == "medicine_not_found":
-        raise HTTPException(status_code=404, detail="Medicine not found")
-    if order_to_update == "medicine_inactive":
-        raise HTTPException(status_code=409, detail="Medicine is not currently available")
 
     return order_to_update
 
