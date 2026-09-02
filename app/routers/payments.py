@@ -244,3 +244,12 @@ def cancel_payment(
         raise HTTPException(status_code=400, detail="Payment cannot be cancelled from its current status")
 
     return result
+
+
+@router.post("/payments/maintenance/cancel-stale", status_code=200)
+def cancel_stale_payments(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    cancelled_count = payment_crud.cancel_stale_payments(db)
+    return {"status": "processed", "cancelled_count": cancelled_count}
