@@ -14,6 +14,7 @@ STALE_PAYMENT_HOURS = 24
 def create_payment_for_order(
     db: Session,
     order_id: int,
+    amount_kobo: int,
     current_user: User,
     idempotency_key: str | None = None,
 ):
@@ -29,8 +30,8 @@ def create_payment_for_order(
     if order is None:
         return None
 
-    if order.total_amount_kobo is None or order.total_amount_kobo <= 0:
-        return "order_amount_unavailable"
+    if amount_kobo <= 0:
+        return "invalid_amount"
 
     if idempotency_key is not None:
         existing_key = (
@@ -56,7 +57,7 @@ def create_payment_for_order(
     payment = Payment(
         order_id=order.id,
         patient_id=current_user.id,
-        amount_kobo=order.total_amount_kobo,
+        amount_kobo=amount_kobo,
         currency="NGN",
         status="pending",
         idempotency_key=idempotency_key,
@@ -98,9 +99,6 @@ def initialize_payment(
 
     if payment.provider_reference is not None:
         return payment
-
-    if order.total_amount_kobo is None or payment.amount_kobo != order.total_amount_kobo:
-        return "payment_amount_mismatch"
 
     reference = f"AEGIS-PAYMENT-{payment.id}"
     result = provider.initialize(
