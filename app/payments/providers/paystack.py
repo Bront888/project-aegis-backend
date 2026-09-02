@@ -5,11 +5,12 @@ from app.payments.providers.base import PaymentIntent, ProviderResult
 
 
 PAYSTACK_BASE_URL = "https://api.paystack.co"
+PAYSTACK_TIMEOUT_SECONDS = 10.0
 
 
 class PaystackProvider:
     def __init__(self, client: httpx.Client | None = None):
-        self.client = client or httpx.Client()
+        self.client = client or httpx.Client(timeout=PAYSTACK_TIMEOUT_SECONDS)
 
     def initialize(self, intent: PaymentIntent) -> ProviderResult:
         response = self.client.post(
