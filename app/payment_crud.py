@@ -93,6 +93,9 @@ def transition_payment(
     target_status: str,
     current_user: User,
 ):
+    if current_user.role != "admin":
+        return "forbidden"
+
     order = (
         db.query(Order)
         .filter(Order.id == order_id)
@@ -101,9 +104,6 @@ def transition_payment(
 
     if order is None:
         return None
-
-    if current_user.role != "admin" and order.patient_id != current_user.id:
-        return "forbidden"
 
     payment = (
         db.query(Payment)
@@ -121,6 +121,43 @@ def transition_payment(
         return "invalid_transition"
 
     payment.status = target_status
+
+    db.commit()
+    db.refresh(payment)
+
+    return payment
+
+
+def cancel_payment_for_patient(
+    db: Session,
+    order_id: int,
+    current_user: User,
+):
+    order = (
+        db.query(Order)
+        .filter(
+            Order.id == order_id,
+            Order.patient_id == current_user.id,
+        )
+        .first()
+    )
+
+    if order is None:
+        return None
+
+    payment = (
+        db.query(Payment)
+        .filter(Payment.order_id == order.id)
+        .first()
+    )
+
+    if payment is None:
+        return "payment_not_found"
+
+    if not is_valid_payment_transition(payment.status, "cancelled"):
+        return "invalid_transition"
+
+    payment.status = "cancelled"
 
     db.commit()
     db.refresh(payment)
