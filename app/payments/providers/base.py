@@ -23,3 +23,7 @@ class PaymentProvider(Protocol):
     def initialize(self, intent: PaymentIntent) -> ProviderResult:
         """Initialize a payment using the provider's API."""
         ...
+
+    def verify(self, provider_reference: str) -> ProviderResult:
+        """Verify a payment using the provider's API."""
+        ...
