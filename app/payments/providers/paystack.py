@@ -43,3 +43,43 @@ class PaystackProvider:
             authorization_url=data.get("authorization_url"),
             access_code=data.get("access_code"),
         )
+
+    def verify(self, provider_reference: str) -> ProviderResult:
+        response = self.client.get(
+            f"{PAYSTACK_BASE_URL}/transaction/verify/{provider_reference}",
+            headers={
+                "Authorization": f"Bearer {PAYSTACK_SECRET_KEY}",
+            },
+        )
+
+        response.raise_for_status()
+        payload = response.json()
+
+        if not payload.get("status"):
+            raise RuntimeError(payload.get("message", "Paystack verification failed"))
+
+        data = payload.get("data") or {}
+        returned_reference = data.get("reference")
+        if not returned_reference:
+            raise RuntimeError("Paystack response missing transaction reference")
+
+        raw_status = data.get("status")
+        status_mapping = {
+            "success": "successful",
+            "failed": "failed",
+            "pending": "processing",
+            "ongoing": "processing",
+            "processing": "processing",
+            "queued": "processing",
+            "abandoned": "failed",
+            "reversed": "failed",
+        }
+        domain_status = status_mapping.get(raw_status)
+        if domain_status is None:
+            raise RuntimeError(f"Unsupported Paystack transaction status: {raw_status}")
+
+        return ProviderResult(
+            status=domain_status,
+            provider_reference=returned_reference,
+            raw_status=raw_status,
+        )
