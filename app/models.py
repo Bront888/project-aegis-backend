@@ -133,6 +133,20 @@ class PrescriptionAudit(Base):
     notes = mapped_column(String, nullable=True)
 
 
+class CareUpdate(Base):
+    __tablename__ = "care_updates"
+
+    id = mapped_column(Integer, primary_key=True, index=True)
+    patient_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    title = mapped_column(String, nullable=False)
+    message = mapped_column(String, nullable=False)
+    created_at = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+
 class Payment(Base):
     __tablename__ = "payments"
 
