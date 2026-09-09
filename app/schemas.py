@@ -1,11 +1,13 @@
 from pydantic import BaseModel, ConfigDict
 from datetime import date, datetime
 
+
 class UserCreate(BaseModel):
     full_name: str
     email: str
     phone_number: str
     password: str
+    profile_picture: str | None = None
 
 
 class UserLogin(BaseModel):
@@ -14,12 +16,23 @@ class UserLogin(BaseModel):
     role: str
 
 
+class UserUpdate(BaseModel):
+    full_name: str | None = None
+    phone_number: str | None = None
+    date_of_birth: date | None = None
+    residential_address: str | None = None
+    profile_picture: str | None = None
+
+
 class UserResponse(BaseModel):
     id: int
     full_name: str
     email: str
     phone_number: str
     role: str
+    date_of_birth: date | None = None
+    residential_address: str | None = None
+    profile_picture: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -45,6 +58,7 @@ class OrderResponse(BaseModel):
     medicine_name: str
     quantity: int
     status: str
+    prescription_required: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -61,7 +75,7 @@ class PharmacyCreate(BaseModel):
     name: str
     city: str
 
-    
+
 class PharmacyResponse(BaseModel):
     id: int
     name: str
@@ -137,6 +151,22 @@ class PrescriptionResponse(BaseModel):
 class PrescriptionReview(BaseModel):
     status: str
     review_notes: str | None = None
+
+
+class CareUpdateCreate(BaseModel):
+    patient_id: int
+    title: str
+    message: str
+
+
+class CareUpdateResponse(BaseModel):
+    id: int
+    patient_id: int
+    title: str
+    message: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PaymentCreate(BaseModel):
