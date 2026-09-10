@@ -100,11 +100,13 @@ def transition_order(db: Session, order_id: int, target_status: str, current_use
 
 def get_orders(db: Session, current_user: User):
     if current_user.role == "admin": return db.query(Order).all()
+    if current_user.role == "pharmacist": return db.query(Order).filter(Order.pharmacy_id == current_user.pharmacy_id).all()
     return db.query(Order).filter(Order.patient_id == current_user.id).all()
 
 
 def get_order(db: Session, order_id: int, current_user: User):
     if current_user.role == "admin": return db.query(Order).filter(Order.id == order_id).first()
+    if current_user.role == "pharmacist": return db.query(Order).filter(Order.id == order_id, Order.pharmacy_id == current_user.pharmacy_id).first()
     return db.query(Order).filter(Order.patient_id == current_user.id, Order.id == order_id).first()
 
 
