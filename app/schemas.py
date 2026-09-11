@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from datetime import date, datetime
 
 
@@ -124,6 +124,76 @@ class CourierCreate(BaseModel):
     driver_license_expiry_date: date
     driver_license_document: str
     delivery_coverage_area: str
+    emergency_contact_name: str
+    emergency_contact_relationship: str
+    emergency_contact_phone: str
+
+
+class ProfessionalVerificationReject(BaseModel):
+    rejection_reason: str = Field(min_length=1)
+
+
+class ProfessionalVerificationAuditResponse(BaseModel):
+    id: int
+    professional_user_id: int
+    professional_role: str
+    previous_status: str
+    new_status: str
+    performed_by: int
+    created_at: datetime
+    rejection_reason: str | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PharmacistVerificationSummary(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    phone_number: str
+    profile_picture: str | None = None
+    pharmacy_id: int
+    professional_position: str
+    verification_status: str
+
+
+class PharmacistVerificationDetail(PharmacistVerificationSummary):
+    date_of_birth: date | None = None
+    residential_address: str | None = None
+    pcn_number: str
+    license_number: str
+    license_expiry_date: date
+    professional_document: str
+    government_id_type: str
+    government_id_number: str
+    government_id_document: str
+    emergency_contact_name: str
+    emergency_contact_relationship: str
+    emergency_contact_phone: str
+
+
+class CourierVerificationSummary(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    phone_number: str
+    profile_picture: str | None = None
+    vehicle_type: str
+    delivery_coverage_area: str
+    verification_status: str
+
+
+class CourierVerificationDetail(CourierVerificationSummary):
+    date_of_birth: date | None = None
+    residential_address: str | None = None
+    government_id_type: str
+    government_id_number: str
+    government_id_document: str
+    profile_document: str
+    vehicle_registration_number: str
+    driver_license_number: str
+    driver_license_expiry_date: date
+    driver_license_document: str
     emergency_contact_name: str
     emergency_contact_relationship: str
     emergency_contact_phone: str
