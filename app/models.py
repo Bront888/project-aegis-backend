@@ -93,6 +93,23 @@ class CourierProfile(Base):
     )
 
 
+class ProfessionalVerificationAudit(Base):
+    __tablename__ = "professional_verification_audits"
+
+    id = mapped_column(Integer, primary_key=True, index=True)
+    professional_user_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    professional_role = mapped_column(String, nullable=False)
+    previous_status = mapped_column(String, nullable=False)
+    new_status = mapped_column(String, nullable=False)
+    performed_by = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    rejection_reason = mapped_column(String, nullable=True)
+
+
 class Prescription(Base):
     __tablename__ = "prescriptions"
 
