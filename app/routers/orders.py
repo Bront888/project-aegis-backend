@@ -22,6 +22,59 @@ def create_order(
     return created_order
 
 
+@router.get("/orders", response_model=list[OrderResponse])
+def get_orders(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    return crud.get_orders(db, current_user)
+
+
+@router.get("/orders/{order_id}", response_model=OrderResponse)
+def get_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    order = crud.get_order(db, order_id, current_user)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return order
+
+
+@router.put("/orders/{order_id}", response_model=OrderResponse)
+def update_order(
+    order_id: int,
+    order: MedicineOrder,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    order_to_update = crud.update_order(db, order_id, order, current_user)
+
+    if order_to_update is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    if order_to_update == "order_locked":
+        raise HTTPException(
+            status_code=409,
+            detail="Order cannot be updated after processing has started",
+        )
+
+    return order_to_update
+
+
+@router.delete("/orders/{order_id}", response_model=MessageResponse)
+def delete_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    order_to_delete = crud.delete_order(db, order_id, current_user)
+    if order_to_delete is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return MessageResponse(message="Order deleted successfully")
+
+
 @router.post("/orders/{order_id}/transition", response_model=OrderResponse)
 def transition_order(
     order_id: int,
