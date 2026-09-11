@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_db
 from app.schemas import MedicineOrder, OrderResponse, OrderTransition, MessageResponse
 from app import crud
-from app.security import get_current_active_user, require_pharmacist, require_verified_courier
+from app.security import get_current_active_user, require_verified_pharmacist, require_verified_courier
 from app.models import User
 
 router = APIRouter()
@@ -20,8 +20,6 @@ def create_order(
         raise HTTPException(status_code=404, detail="Pharmacy not found")
     
     return created_order
-
-
 
 
 @router.post("/orders/{order_id}/transition", response_model=OrderResponse)
@@ -61,7 +59,7 @@ def review_order(
     order_id: int,
     transition: OrderTransition,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_pharmacist),
+    current_user: User = Depends(require_verified_pharmacist),
 ):
     result = crud.review_order(
         db,
@@ -163,6 +161,7 @@ def start_delivery(
 
     return result
 
+
 @router.post(
     "/orders/{order_id}/complete-delivery",
     response_model=OrderResponse,
@@ -197,56 +196,3 @@ def complete_delivery(
         )
 
     return result
-
-@router.get("/orders", response_model=list[OrderResponse])
-def get_orders(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-):
-    orders = crud.get_orders(db, current_user)
-    return orders
-
-
-
-
-@router.get("/orders/{order_id}", response_model=OrderResponse)
-def get_order(
-    order_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-):
-    order = crud.get_order(db, order_id, current_user)
-    if order is None:
-        raise HTTPException(status_code=404, detail="Order not found")
-    return order
-
-@router.put("/orders/{order_id}", response_model=OrderResponse)
-def update_order(
-    order_id: int,
-    order: MedicineOrder,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-):
-    order_to_update = crud.update_order(db, order_id, order, current_user)
-
-    if order_to_update is None:
-        raise HTTPException(status_code=404, detail="Order not found")
-
-    if order_to_update == "order_locked":
-        raise HTTPException(
-            status_code=409,
-            detail="Order cannot be updated after processing has started",
-        )
-
-    return order_to_update
-
-@router.delete("/orders/{order_id}", response_model=MessageResponse)
-def delete_order(
-    order_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-):
-    order_to_delete = crud.delete_order(db, order_id, current_user)
-    if order_to_delete is None:
-        raise HTTPException(status_code=404, detail="Order not found")
-    return MessageResponse(message="Order deleted successfully")
