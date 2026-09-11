@@ -4,9 +4,10 @@ from app.medication_safety import medication_requires_prescription
 from app.prescription_state import is_valid_prescription_transition
 from app.schemas import (CourierCreate, UserCreate, PharmacistCreate, MedicineOrder, UserLogin, PrescriptionCreate, PrescriptionReview)
 from sqlalchemy.orm import Session
-from app.models import (User, Order, Pharmacy, PharmacistProfile, CourierProfile, Prescription, PrescriptionAudit)
+from app.models import (User, Order, Pharmacy, PharmacistProfile, CourierProfile, Prescription, PrescriptionAudit, ProfessionalVerificationAudit)
 from app.security import hash_password, verify_password
 from app.order_state import is_valid_transition
+from app.verification import is_valid_verification_transition
 
 
 def create_user(db: Session, user_data: UserCreate):
@@ -88,6 +89,92 @@ def create_courier(db: Session, courier_data: CourierCreate):
     db.add(user); db.flush()
     db.add(CourierProfile(user_id=user.id, government_id_type=courier_data.government_id_type, government_id_number=courier_data.government_id_number, government_id_document=courier_data.government_id_document, profile_document=courier_data.profile_document, vehicle_type=courier_data.vehicle_type, vehicle_registration_number=courier_data.vehicle_registration_number, driver_license_number=courier_data.driver_license_number, driver_license_expiry_date=courier_data.driver_license_expiry_date, driver_license_document=courier_data.driver_license_document, delivery_coverage_area=courier_data.delivery_coverage_area, emergency_contact_name=courier_data.emergency_contact_name, emergency_contact_relationship=courier_data.emergency_contact_relationship, emergency_contact_phone=courier_data.emergency_contact_phone))
     db.commit(); db.refresh(user); return user
+
+
+def get_pending_pharmacists(db: Session):
+    return (
+        db.query(User, PharmacistProfile)
+        .join(PharmacistProfile, PharmacistProfile.user_id == User.id)
+        .filter(User.role == "pharmacist", PharmacistProfile.verification_status == "pending")
+        .order_by(PharmacistProfile.id.asc())
+        .all()
+    )
+
+
+def get_pending_couriers(db: Session):
+    return (
+        db.query(User, CourierProfile)
+        .join(CourierProfile, CourierProfile.user_id == User.id)
+        .filter(User.role == "courier", CourierProfile.verification_status == "pending")
+        .order_by(CourierProfile.id.asc())
+        .all()
+    )
+
+
+def get_pharmacist_verification(db: Session, user_id: int):
+    return (
+        db.query(User, PharmacistProfile)
+        .join(PharmacistProfile, PharmacistProfile.user_id == User.id)
+        .filter(User.id == user_id, User.role == "pharmacist")
+        .first()
+    )
+
+
+def get_courier_verification(db: Session, user_id: int):
+    return (
+        db.query(User, CourierProfile)
+        .join(CourierProfile, CourierProfile.user_id == User.id)
+        .filter(User.id == user_id, User.role == "courier")
+        .first()
+    )
+
+
+def decide_professional_verification(db: Session, user_id: int, role: str, target_status: str, performed_by: int, rejection_reason: str | None = None):
+    if role == "pharmacist":
+        result = get_pharmacist_verification(db, user_id)
+    elif role == "courier":
+        result = get_courier_verification(db, user_id)
+    else:
+        return "unsupported_role"
+
+    if result is None:
+        return None
+
+    user, profile = result
+    previous_status = profile.verification_status
+    if not is_valid_verification_transition(previous_status, target_status):
+        return "invalid_transition"
+
+    if target_status == "rejected" and not rejection_reason:
+        return "rejection_reason_required"
+
+    profile.verification_status = target_status
+    audit = ProfessionalVerificationAudit(
+        professional_user_id=user.id,
+        professional_role=role,
+        previous_status=previous_status,
+        new_status=target_status,
+        performed_by=performed_by,
+        rejection_reason=rejection_reason if target_status == "rejected" else None,
+    )
+    db.add(audit)
+    db.commit()
+    db.refresh(profile)
+    return user, profile
+
+
+def get_professional_verification_history(db: Session, user_id: int, role: str):
+    if role not in {"pharmacist", "courier"}:
+        return "unsupported_role"
+    return (
+        db.query(ProfessionalVerificationAudit)
+        .filter(
+            ProfessionalVerificationAudit.professional_user_id == user_id,
+            ProfessionalVerificationAudit.professional_role == role,
+        )
+        .order_by(ProfessionalVerificationAudit.created_at.asc(), ProfessionalVerificationAudit.id.asc())
+        .all()
+    )
 
 
 def transition_order(db: Session, order_id: int, target_status: str, current_user: User):
