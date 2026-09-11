@@ -13,7 +13,10 @@ class UserCreate(BaseModel):
 class UserLogin(BaseModel):
     email: str
     password: str
-    role: str
+    # Kept optional for backwards compatibility with existing clients.
+    # Authentication is based on email/password; the database remains the
+    # authoritative source for the user's role.
+    role: str | None = None
 
 
 class UserUpdate(BaseModel):
