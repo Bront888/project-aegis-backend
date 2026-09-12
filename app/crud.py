@@ -20,11 +20,7 @@ def create_user(db: Session, user_data: UserCreate):
 def authenticate_user(db: Session, login_data: UserLogin):
     entering_user = db.query(User).filter(User.email == login_data.email).first()
     if entering_user is None or not verify_password(login_data.password, entering_user.hashed_password): return None
-    # Patient is the shared login entry point for patient and admin accounts.
-    # Keep the client role as a compatibility guard for professional accounts.
-    if login_data.role is not None and login_data.role != entering_user.role:
-        if not (login_data.role == "patient" and entering_user.role == "admin"):
-            return None
+    if login_data.role is not None and login_data.role != entering_user.role: return None
     if entering_user.role == "pharmacist":
         profile = db.query(PharmacistProfile).filter(PharmacistProfile.user_id == entering_user.id).first()
         if profile is None or profile.verification_status != "verified": return None
