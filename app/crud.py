@@ -128,6 +128,7 @@ def get_pending_couriers(db: Session):
         .filter(User.role == "courier", CourierProfile.verification_status == "pending")
         .order_by(CourierProfile.id.asc())
         .all()
+    )
 
 
 def get_pharmacist_verification(db: Session, user_id: int):
