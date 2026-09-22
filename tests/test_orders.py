@@ -2093,6 +2093,12 @@ def test_admin_order_detail_returns_operational_context(client, db):
         "quantity": 2,
         "status": "out_for_delivery",
         "prescription_required": True,
+        "payment_id": None,
+        "payment_amount_kobo": None,
+        "payment_currency": None,
+        "payment_status": None,
+        "payment_provider": None,
+        "payment_provider_reference": None,
     }
 
 
