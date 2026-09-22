@@ -70,6 +70,20 @@ class OrderTransition(BaseModel):
     status: str
 
 
+class AdminOrderDetailResponse(BaseModel):
+    id: int
+    patient_id: int
+    patient_name: str
+    pharmacy_id: int
+    pharmacy_name: str
+    courier_id: int | None = None
+    courier_name: str | None = None
+    medicine_name: str
+    quantity: int
+    status: str
+    prescription_required: bool = False
+
+
 class MessageResponse(BaseModel):
     message: str
 
