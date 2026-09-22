@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from app.routers import orders, pharmacies, users, prescriptions, payments, admin_verifications, admin_pharmacies
+from app.routers import orders, pharmacies, users, prescriptions, payments, admin_verifications, admin_pharmacies, admin_orders
 from app.payments import webhooks
 
 
@@ -12,6 +12,7 @@ app.include_router(prescriptions.router)
 app.include_router(payments.router)
 app.include_router(admin_verifications.router)
 app.include_router(admin_pharmacies.router)
+app.include_router(admin_orders.router)
 app.include_router(webhooks.router)
 
 
