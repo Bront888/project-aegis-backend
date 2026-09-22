@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
 from app.models import Pharmacy, PharmacistProfile, User
-from app.schemas import PharmacyAdminDetail, PharmacyAdminPharmacist
+from app.schemas import PharmacyAdminDetail, PharmacyAdminPharmacist, PharmacyResponse, PharmacyUpdate
 from app.security import require_admin
 
 
@@ -48,3 +48,23 @@ def get_pharmacy_admin_detail(
             for user, profile in pharmacists
         ],
     )
+
+
+@router.put("/{pharmacy_id}", response_model=PharmacyResponse)
+def update_pharmacy(
+    pharmacy_id: int,
+    pharmacy_data: PharmacyUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    pharmacy = db.query(Pharmacy).filter(Pharmacy.id == pharmacy_id).first()
+
+    if pharmacy is None:
+        raise HTTPException(status_code=404, detail="Pharmacy not found")
+
+    pharmacy.name = pharmacy_data.name
+    pharmacy.city = pharmacy_data.city
+    db.commit()
+    db.refresh(pharmacy)
+
+    return pharmacy
