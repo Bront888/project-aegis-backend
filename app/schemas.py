@@ -282,3 +282,19 @@ class PaymentReconciliationResponse(BaseModel):
     amount_match: bool
     status_match: bool
     has_discrepancy: bool
+
+
+class PharmacyAdminPharmacist(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    phone_number: str
+    professional_position: str
+    verification_status: str
+
+
+class PharmacyAdminDetail(BaseModel):
+    id: int
+    name: str
+    city: str
+    pharmacists: list[PharmacyAdminPharmacist]
