@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
-from app.models import Order, Pharmacy, User
+from app.models import Order, Payment, Pharmacy, User
 from app.schemas import AdminOrderDetailResponse
 from app.security import require_admin
 
@@ -28,6 +28,8 @@ def get_admin_order_detail(
     if patient is None or pharmacy is None:
         raise HTTPException(status_code=404, detail="Order relationship not found")
 
+    payment = db.query(Payment).filter(Payment.order_id == order.id).first()
+
     return AdminOrderDetailResponse(
         id=order.id,
         patient_id=patient.id,
@@ -40,4 +42,12 @@ def get_admin_order_detail(
         quantity=order.quantity,
         status=order.status,
         prescription_required=order.prescription_required,
+        payment_id=payment.id if payment is not None else None,
+        payment_amount_kobo=payment.amount_kobo if payment is not None else None,
+        payment_currency=payment.currency if payment is not None else None,
+        payment_status=payment.status if payment is not None else None,
+        payment_provider=payment.provider if payment is not None else None,
+        payment_provider_reference=(
+            payment.provider_reference if payment is not None else None
+        ),
     )
