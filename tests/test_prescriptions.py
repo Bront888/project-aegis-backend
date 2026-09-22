@@ -579,3 +579,84 @@ def test_courier_cannot_review_prescription(client, db):
     )
 
     assert response.status_code == 403
+
+
+
+def test_patient_can_fetch_prescription_for_own_order(client, db):
+    patient, _, _, order, prescription, _ = _create_review_fixture(db)
+
+    token = create_access_token({
+        "sub": patient.email,
+        "role": patient.role,
+    })
+
+    response = client.get(
+        f"/prescriptions/order/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == prescription.id
+    assert response.json()["order_id"] == order.id
+
+
+def test_pharmacist_can_fetch_prescription_for_pharmacy_order(client, db):
+    _, pharmacist, _, order, prescription, token = _create_review_fixture(db)
+
+    response = client.get(
+        f"/prescriptions/order/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == prescription.id
+    assert response.json()["order_id"] == order.id
+    assert pharmacist.pharmacy_id == order.pharmacy_id
+
+
+def test_pharmacist_cannot_fetch_prescription_from_another_pharmacy(client, db):
+    _, _, _, order, prescription, _ = _create_review_fixture(db)
+
+    pharmacy_b = Pharmacy(name="Other Pharmacy", city="Abuja")
+    pharmacist_b = User(
+        full_name="Other Pharmacist",
+        email="other-fetch-pharmacist@example.com",
+        phone_number="08000000016",
+        hashed_password="hashed",
+        role="pharmacist",
+    )
+    db.add_all([pharmacy_b, pharmacist_b])
+    db.flush()
+    pharmacist_b.pharmacy_id = pharmacy_b.id
+
+    profile_b = PharmacistProfile(
+        user_id=pharmacist_b.id,
+        pcn_number="PCN-FETCH-002",
+        license_number="LIC-FETCH-002",
+        license_expiry_date=datetime(2030, 1, 1).date(),
+        professional_document="documents/pharmacist-b.pdf",
+        government_id_type="NIN",
+        government_id_number="NIN-FETCH-002",
+        government_id_document="documents/nin-b.pdf",
+        pharmacy_id=pharmacy_b.id,
+        professional_position="Pharmacist",
+        emergency_contact_name="Emergency Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000017",
+        verification_status="verified",
+    )
+    db.add(profile_b)
+    db.commit()
+
+    token = create_access_token({
+        "sub": pharmacist_b.email,
+        "role": pharmacist_b.role,
+    })
+
+    response = client.get(
+        f"/prescriptions/order/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+    assert prescription.order_id == order.id
