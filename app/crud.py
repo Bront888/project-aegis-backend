@@ -47,6 +47,26 @@ def create_prescription(db: Session, prescription_data: PrescriptionCreate, curr
     db.commit(); db.refresh(db_prescription); return db_prescription
 
 
+def get_prescription_for_order(db: Session, order_id: int, current_user: User):
+    prescription = (
+        db.query(Prescription)
+        .join(Order, Prescription.order_id == Order.id)
+        .filter(Prescription.order_id == order_id)
+        .first()
+    )
+    if prescription is None:
+        return None
+    if current_user.role == "admin":
+        return prescription
+    if current_user.role == "patient" and prescription.patient_id == current_user.id:
+        return prescription
+    if current_user.role == "pharmacist":
+        order = db.query(Order).filter(Order.id == order_id).first()
+        if order is not None and order.pharmacy_id == current_user.pharmacy_id:
+            return prescription
+    return "forbidden"
+
+
 def review_prescription(db: Session, prescription_id: int, review_data: PrescriptionReview, current_user: User):
     prescription = db.query(Prescription).join(Order, Prescription.order_id == Order.id).filter(Prescription.id == prescription_id, Order.pharmacy_id == current_user.pharmacy_id).first()
     if prescription is None: return None
@@ -108,7 +128,6 @@ def get_pending_couriers(db: Session):
         .filter(User.role == "courier", CourierProfile.verification_status == "pending")
         .order_by(CourierProfile.id.asc())
         .all()
-    )
 
 
 def get_pharmacist_verification(db: Session, user_id: int):
