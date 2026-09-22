@@ -82,6 +82,12 @@ class AdminOrderDetailResponse(BaseModel):
     quantity: int
     status: str
     prescription_required: bool = False
+    payment_id: int | None = None
+    payment_amount_kobo: int | None = None
+    payment_currency: str | None = None
+    payment_status: str | None = None
+    payment_provider: str | None = None
+    payment_provider_reference: str | None = None
 
 
 class MessageResponse(BaseModel):
