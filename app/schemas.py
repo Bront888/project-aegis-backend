@@ -79,6 +79,11 @@ class PharmacyCreate(BaseModel):
     city: str
 
 
+class PharmacyUpdate(BaseModel):
+    name: str
+    city: str
+
+
 class PharmacyResponse(BaseModel):
     id: int
     name: str
