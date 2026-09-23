@@ -228,6 +228,17 @@ class CourierVerificationSummary(BaseModel):
     verification_status: str
 
 
+class AdminCourierSummary(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    phone_number: str
+    vehicle_type: str
+    delivery_coverage_area: str
+    verification_status: str
+    active_order_count: int
+
+
 class CourierVerificationDetail(CourierVerificationSummary):
     date_of_birth: date | None = None
     residential_address: str | None = None
