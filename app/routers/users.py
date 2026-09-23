@@ -1,12 +1,55 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
+
 from app.dependencies import get_db
 from app import crud
-from app.schemas import UserCreate, UserResponse, UserLogin, LoginResponse, Token, PharmacistCreate, CourierCreate
-from app.security import create_access_token
+from app.schemas import (
+    UserCreate,
+    UserResponse,
+    UserUpdate,
+    UserLogin,
+    LoginResponse,
+    Token,
+    PharmacistCreate,
+    CourierCreate,
+)
+from app.security import (
+    create_access_token,
+    get_current_active_user,
+    require_patient,
+)
+
 
 router = APIRouter(prefix="/users", tags=["Users"])
+
+
+@router.get("/me", response_model=UserResponse)
+def get_profile(
+    current_user=Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    return crud.get_user_profile(db=db, current_user=current_user)
+
+
+@router.patch("/me", response_model=UserResponse)
+def update_profile(
+    profile_data: UserUpdate,
+    current_user=Depends(require_patient),
+    db: Session = Depends(get_db),
+):
+    user = crud.update_user_profile(
+        db=db,
+        profile_data=profile_data,
+        current_user=current_user,
+    )
+    if user == "phone_exists":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Phone number already registered",
+        )
+    return user
+
 
 @router.post("/register", response_model=UserResponse)
 def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
@@ -14,6 +57,7 @@ def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
     if user is None:
         raise HTTPException(status_code=409, detail="Email already registered")
     return user
+
 
 @router.post("/register/pharmacist", response_model=UserResponse, status_code=201)
 def register_pharmacist(
@@ -39,6 +83,7 @@ def register_pharmacist(
 
     return user
 
+
 @router.post("/register/courier", response_model=UserResponse, status_code=201)
 def register_courier(
     courier_data: CourierCreate,
@@ -57,6 +102,7 @@ def register_courier(
 
     return user
 
+
 @router.post("/login", response_model=LoginResponse)
 def login_user(login_data: UserLogin, db: Session = Depends(get_db)):
     user = crud.authenticate_user(db=db, login_data=login_data)
@@ -70,8 +116,8 @@ def login_user(login_data: UserLogin, db: Session = Depends(get_db)):
 
     access_token = create_access_token(
         data={
-        "sub": user.email,
-        "role": user.role,
+            "sub": user.email,
+            "role": user.role,
         }
     )
 
@@ -81,12 +127,19 @@ def login_user(login_data: UserLogin, db: Session = Depends(get_db)):
         email=user.email,
         phone_number=user.phone_number,
         role=user.role,
+        date_of_birth=user.date_of_birth,
+        residential_address=user.residential_address,
+        profile_picture=user.profile_picture,
         access_token=access_token,
         token_type="bearer",
     )
 
+
 @router.post("/token", response_model=Token)
-def token(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def token(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
     login_data = UserLogin(email=form_data.username, password=form_data.password)
     user = crud.authenticate_user(db=db, login_data=login_data)
     if user is None:
@@ -98,8 +151,8 @@ def token(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 
     access_token = create_access_token(
         data={
-        "sub": user.email,
-        "role": user.role,
+            "sub": user.email,
+            "role": user.role,
         }
     )
     return {"access_token": access_token, "token_type": "bearer"}

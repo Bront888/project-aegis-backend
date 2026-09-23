@@ -1,4 +1,6 @@
 from fastapi import FastAPI
+from app.routers import care, orders, pharmacies, users, prescriptions, payments
+from app.payments import webhooks
 
 
 def create_app() -> FastAPI:
@@ -13,7 +15,13 @@ def create_app() -> FastAPI:
     from app.routers.prescriptions import router as prescriptions_router
     from app.routers.users import router as users_router
 
-    app = FastAPI()
+app.include_router(users.router)
+app.include_router(orders.router)
+app.include_router(pharmacies.router)
+app.include_router(prescriptions.router)
+app.include_router(payments.router)
+app.include_router(care.router)
+app.include_router(webhooks.router)
 
     app.include_router(users_router)
     app.include_router(orders_router)
