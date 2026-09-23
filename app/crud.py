@@ -13,6 +13,7 @@ from app.schemas import (
     PrescriptionReview,
     CareUpdateCreate,
 )
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.models import (
     User,
@@ -416,6 +417,26 @@ def get_pending_pharmacists(db: Session):
         .join(PharmacistProfile, PharmacistProfile.user_id == User.id)
         .filter(User.role == "pharmacist", PharmacistProfile.verification_status == "pending")
         .order_by(PharmacistProfile.id.asc())
+        .all()
+    )
+
+
+def get_admin_couriers(db: Session):
+    return (
+        db.query(
+            User,
+            CourierProfile,
+            func.count(Order.id).label("active_order_count"),
+        )
+        .join(CourierProfile, CourierProfile.user_id == User.id)
+        .outerjoin(
+            Order,
+            (Order.courier_id == User.id)
+            & (Order.status.notin_({"delivered", "cancelled"})),
+        )
+        .filter(User.role == "courier")
+        .group_by(User.id, CourierProfile.id)
+        .order_by(User.id.asc())
         .all()
     )
 
