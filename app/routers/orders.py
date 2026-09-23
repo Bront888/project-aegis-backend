@@ -6,9 +6,9 @@ from app import crud
 from app.security import get_current_active_user, require_verified_pharmacist, require_verified_courier
 from app.models import User
 
-router = APIRouter()
+router = APIRouter(prefix="/orders", tags=["orders"])
 
-@router.post("/orders", response_model=OrderResponse, status_code=201)
+@router.post(", response_model=OrderResponse, status_code=201)
 def create_order(
     order: MedicineOrder,
     db: Session = Depends(get_db),
@@ -22,7 +22,7 @@ def create_order(
     return created_order
 
 
-@router.get("/orders", response_model=list[OrderResponse])
+@router.get(", response_model=list[OrderResponse])
 def get_orders(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
