@@ -239,6 +239,23 @@ def review_order(db: Session, order_id: int, target_status: str, current_user: U
     order.status = target_status; db.commit(); db.refresh(order); return order
 
 
+def mark_order_ready(db: Session, order_id: int, current_user: User):
+    order = db.query(Order).filter(
+        Order.id == order_id,
+        Order.pharmacy_id == current_user.pharmacy_id,
+    ).first()
+    if order is None:
+        return None
+    if order.status != "processing":
+        return "order_not_processing"
+    if not is_valid_transition(order.status, "ready_for_delivery"):
+        return "invalid_transition"
+    order.status = "ready_for_delivery"
+    db.commit()
+    db.refresh(order)
+    return order
+
+
 def assign_courier(db: Session, order_id: int, current_user: User):
     order = db.query(Order).filter(Order.id == order_id).first()
     if order is None: return None
