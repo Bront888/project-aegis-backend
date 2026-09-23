@@ -1,3 +1,5 @@
+from datetime import date
+
 from app.models import CourierProfile, Order, Pharmacy, User
 from app.security import create_access_token
 
@@ -39,7 +41,7 @@ def _courier(db, *, email, phone, status="verified"):
         vehicle_type="Motorcycle",
         vehicle_registration_number=f"REG-{user.id}",
         driver_license_number=f"DL-{user.id}",
-        driver_license_expiry_date="2030-01-01",
+        driver_license_expiry_date=date(2030, 1, 1),
         driver_license_document="license.pdf",
         delivery_coverage_area="Lagos",
         emergency_contact_name="Emergency Contact",
