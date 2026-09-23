@@ -8,7 +8,7 @@ from app.models import User
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
-@router.post(", response_model=OrderResponse, status_code=201)
+@router.post("", response_model=OrderResponse, status_code=201)
 def create_order(
     order: MedicineOrder,
     db: Session = Depends(get_db),
@@ -22,7 +22,7 @@ def create_order(
     return created_order
 
 
-@router.get(", response_model=list[OrderResponse])
+@router.get("", response_model=list[OrderResponse])
 def get_orders(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
@@ -30,7 +30,7 @@ def get_orders(
     return crud.get_orders(db, current_user)
 
 
-@router.get("/orders/{order_id}", response_model=OrderResponse)
+@router.get("/{order_id}", response_model=OrderResponse)
 def get_order(
     order_id: int,
     db: Session = Depends(get_db),
@@ -42,7 +42,7 @@ def get_order(
     return order
 
 
-@router.put("/orders/{order_id}", response_model=OrderResponse)
+@router.put("/{order_id}", response_model=OrderResponse)
 def update_order(
     order_id: int,
     order: MedicineOrder,
@@ -63,7 +63,7 @@ def update_order(
     return order_to_update
 
 
-@router.delete("/orders/{order_id}", response_model=MessageResponse)
+@router.delete("/{order_id}", response_model=MessageResponse)
 def delete_order(
     order_id: int,
     db: Session = Depends(get_db),
@@ -75,7 +75,7 @@ def delete_order(
     return MessageResponse(message="Order deleted successfully")
 
 
-@router.post("/orders/{order_id}/transition", response_model=OrderResponse)
+@router.post("/{order_id}/transition", response_model=OrderResponse)
 def transition_order(
     order_id: int,
     transition: OrderTransition,
@@ -107,7 +107,7 @@ def transition_order(
     return result
 
 
-@router.post("/orders/{order_id}/review", response_model=OrderResponse)
+@router.post("/{order_id}/review", response_model=OrderResponse)
 def review_order(
     order_id: int,
     transition: OrderTransition,
@@ -148,7 +148,7 @@ def review_order(
     return result
 
 
-@router.post("/orders/{order_id}/ready", response_model=OrderResponse)
+@router.post("/{order_id}/ready", response_model=OrderResponse)
 def mark_order_ready(
     order_id: int,
     db: Session = Depends(get_db),
@@ -180,7 +180,7 @@ def mark_order_ready(
 
     return result
 
-@router.post("/orders/{order_id}/accept", response_model=OrderResponse)
+@router.post("/{order_id}/accept", response_model=OrderResponse)
 def assign_courier(
     order_id: int,
     db: Session = Depends(get_db),
@@ -213,7 +213,7 @@ def assign_courier(
     return result
 
 @router.post(
-    "/orders/{order_id}/start-delivery",
+    "/{order_id}/start-delivery",
     response_model=OrderResponse,
 )
 def start_delivery(
@@ -249,7 +249,7 @@ def start_delivery(
 
 
 @router.post(
-    "/orders/{order_id}/complete-delivery",
+    "/{order_id}/complete-delivery",
     response_model=OrderResponse,
 )
 def complete_delivery(

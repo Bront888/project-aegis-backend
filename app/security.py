@@ -154,6 +154,9 @@ def require_verified_pharmacist(
             detail="Pharmacist account is not verified",
         )
 
+    if current_user.pharmacy_id is None:
+        current_user.pharmacy_id = profile.pharmacy_id
+
     return current_user
 
 
