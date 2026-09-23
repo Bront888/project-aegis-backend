@@ -90,6 +90,23 @@ class AdminOrderDetailResponse(BaseModel):
     payment_provider_reference: str | None = None
 
 
+class AdminPaymentLedgerItem(BaseModel):
+    id: int
+    order_id: int
+    patient_id: int
+    patient_name: str
+    medicine_name: str
+    amount_kobo: int
+    currency: str
+    status: str
+    provider: str | None = None
+    provider_reference: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class MessageResponse(BaseModel):
     message: str
 
