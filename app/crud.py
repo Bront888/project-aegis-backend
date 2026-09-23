@@ -422,24 +422,33 @@ def get_pending_pharmacists(db: Session):
 
 
 def get_admin_couriers(db: Session):
+    active_order_counts = (
+        db.query(
+            Order.courier_id.label("courier_id"),
+            func.count(Order.id).label("active_order_count"),
+        )
+        .filter(Order.status.notin_({"delivered", "cancelled"}))
+        .group_by(Order.courier_id)
+        .subquery()
+    )
+
     return (
         db.query(
             User,
             CourierProfile,
-            func.count(Order.id).label("active_order_count"),
+            func.coalesce(active_order_counts.c.active_order_count, 0).label(
+                "active_order_count"
+            ),
         )
         .join(CourierProfile, CourierProfile.user_id == User.id)
         .outerjoin(
-            Order,
-            (Order.courier_id == User.id)
-            & (Order.status.notin_({"delivered", "cancelled"})),
+            active_order_counts,
+            active_order_counts.c.courier_id == User.id,
         )
         .filter(User.role == "courier")
-        .group_by(User.id, CourierProfile.id)
         .order_by(User.id.asc())
         .all()
     )
-
 
 def get_pending_couriers(db: Session):
     return (
