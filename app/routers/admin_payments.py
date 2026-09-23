@@ -1,10 +1,13 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
 from app.models import Order, Payment, User
-from app.schemas import AdminPaymentLedgerItem
+from app.schemas import AdminPaymentLedgerItem, AdminPaymentReconciliationResponse
 from app.security import require_admin
+from app.payments.providers.base import PaymentProviderError
+from app.payments.providers.paystack import PaystackProvider
+from app.payments.reconciliation import reconcile_payment
 
 
 router = APIRouter(prefix="/admin/payments", tags=["admin-payments"])
@@ -43,3 +46,41 @@ def list_admin_payments(
         )
 
     return results
+
+
+@router.get(
+    "/{payment_id}/reconcile",
+    response_model=AdminPaymentReconciliationResponse,
+)
+def reconcile_admin_payment(
+    payment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    payment = db.query(Payment).filter(Payment.id == payment_id).first()
+
+    if payment is None:
+        raise HTTPException(status_code=404, detail="Payment not found")
+
+    if payment.provider_reference is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Payment is not initialized with a provider reference",
+        )
+
+    try:
+        result = reconcile_payment(
+            db=db,
+            provider_reference=payment.provider_reference,
+            provider=PaystackProvider(),
+        )
+    except PaymentProviderError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Payment provider is currently unavailable",
+        ) from exc
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Payment not found")
+
+    return result
