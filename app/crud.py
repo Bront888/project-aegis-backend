@@ -26,6 +26,7 @@ from app.models import (
 )
 from app.security import hash_password, verify_password
 from app.order_state import is_valid_transition
+from app.verification import is_valid_verification_transition
 
 
 def create_user(db: Session, user_data: UserCreate):
@@ -395,6 +396,92 @@ def create_courier(db: Session, courier_data: CourierCreate):
     return user
 
 
+def get_pending_pharmacists(db: Session):
+    return (
+        db.query(User, PharmacistProfile)
+        .join(PharmacistProfile, PharmacistProfile.user_id == User.id)
+        .filter(User.role == "pharmacist", PharmacistProfile.verification_status == "pending")
+        .order_by(PharmacistProfile.id.asc())
+        .all()
+    )
+
+
+def get_pending_couriers(db: Session):
+    return (
+        db.query(User, CourierProfile)
+        .join(CourierProfile, CourierProfile.user_id == User.id)
+        .filter(User.role == "courier", CourierProfile.verification_status == "pending")
+        .order_by(CourierProfile.id.asc())
+        .all()
+    )
+
+
+def get_pharmacist_verification(db: Session, user_id: int):
+    return (
+        db.query(User, PharmacistProfile)
+        .join(PharmacistProfile, PharmacistProfile.user_id == User.id)
+        .filter(User.id == user_id, User.role == "pharmacist")
+        .first()
+    )
+
+
+def get_courier_verification(db: Session, user_id: int):
+    return (
+        db.query(User, CourierProfile)
+        .join(CourierProfile, CourierProfile.user_id == User.id)
+        .filter(User.id == user_id, User.role == "courier")
+        .first()
+    )
+
+
+def decide_professional_verification(db: Session, user_id: int, role: str, target_status: str, performed_by: int, rejection_reason: str | None = None):
+    if role == "pharmacist":
+        result = get_pharmacist_verification(db, user_id)
+    elif role == "courier":
+        result = get_courier_verification(db, user_id)
+    else:
+        return "unsupported_role"
+
+    if result is None:
+        return None
+
+    user, profile = result
+    previous_status = profile.verification_status
+    if not is_valid_verification_transition(previous_status, target_status):
+        return "invalid_transition"
+
+    if target_status == "rejected" and not rejection_reason:
+        return "rejection_reason_required"
+
+    profile.verification_status = target_status
+    audit = ProfessionalVerificationAudit(
+        professional_user_id=user.id,
+        professional_role=role,
+        previous_status=previous_status,
+        new_status=target_status,
+        performed_by=performed_by,
+        rejection_reason=rejection_reason if target_status == "rejected" else None,
+    )
+    db.add(audit)
+    db.commit()
+    db.refresh(profile)
+    return user, profile
+
+
+def get_professional_verification_history(db: Session, user_id: int, role: str):
+    if role not in {"pharmacist", "courier"}:
+        return "unsupported_role"
+    return (
+        db.query(ProfessionalVerificationAudit)
+        .filter(
+            ProfessionalVerificationAudit.professional_user_id == user_id,
+            ProfessionalVerificationAudit.professional_role == role,
+        )
+        .order_by(ProfessionalVerificationAudit.created_at.asc(), ProfessionalVerificationAudit.id.asc())
+        .all()
+    )
+
+
 def transition_order(db: Session, order_id: int, target_status: str, current_user: User):
     order = db.query(Order).filter(
         Order.id == order_id,
@@ -489,6 +576,23 @@ def review_order(db: Session, order_id: int, target_status: str, current_user: U
     if not is_valid_transition(order.status, target_status):
         return "invalid_transition"
     order.status = target_status
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+def mark_order_ready(db: Session, order_id: int, current_user: User):
+    order = db.query(Order).filter(
+        Order.id == order_id,
+        Order.pharmacy_id == current_user.pharmacy_id,
+    ).first()
+    if order is None:
+        return None
+    if order.status != "processing":
+        return "order_not_processing"
+    if not is_valid_transition(order.status, "ready_for_delivery"):
+        return "invalid_transition"
+    order.status = "ready_for_delivery"
     db.commit()
     db.refresh(order)
     return order

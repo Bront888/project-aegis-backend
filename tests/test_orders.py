@@ -2029,3 +2029,256 @@ def test_delivered_order_cannot_be_completed_again(client, db):
 
     db.refresh(order)
     assert order.status == "delivered"
+
+
+def test_admin_order_detail_returns_operational_context(client, db):
+    patient = User(
+        full_name="Detail Patient",
+        email="detail.patient@example.com",
+        phone_number="08000000101",
+        hashed_password="hashed",
+        role="patient",
+    )
+    courier = User(
+        full_name="Detail Courier",
+        email="detail.courier@example.com",
+        phone_number="08000000102",
+        hashed_password="hashed",
+        role="courier",
+    )
+    admin = User(
+        full_name="Detail Admin",
+        email="detail.admin@example.com",
+        phone_number="08000000103",
+        hashed_password="hashed",
+        role="admin",
+    )
+    pharmacy = Pharmacy(name="Detail Pharmacy", city="Lagos")
+    db.add_all([patient, courier, admin, pharmacy])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(courier)
+    db.refresh(admin)
+    db.refresh(pharmacy)
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=courier.id,
+        medicine_name="Amoxicillin",
+        quantity=2,
+        status="out_for_delivery",
+        prescription_required=True,
+    )
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({"sub": admin.email, "role": admin.role})
+    response = client.get(
+        f"/admin/orders/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": order.id,
+        "patient_id": patient.id,
+        "patient_name": "Detail Patient",
+        "pharmacy_id": pharmacy.id,
+        "pharmacy_name": "Detail Pharmacy",
+        "courier_id": courier.id,
+        "courier_name": "Detail Courier",
+        "medicine_name": "Amoxicillin",
+        "quantity": 2,
+        "status": "out_for_delivery",
+        "prescription_required": True,
+        "payment_id": None,
+        "payment_amount_kobo": None,
+        "payment_currency": None,
+        "payment_status": None,
+        "payment_provider": None,
+        "payment_provider_reference": None,
+    }
+
+
+def test_non_admin_cannot_access_admin_order_detail(client, db):
+    patient = User(
+        full_name="Non Admin Patient",
+        email="non.admin.patient@example.com",
+        phone_number="08000000104",
+        hashed_password="hashed",
+        role="patient",
+    )
+    pharmacy = Pharmacy(name="Protected Pharmacy", city="Lagos")
+    db.add_all([patient, pharmacy])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(pharmacy)
+
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=1,
+    )
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({"sub": patient.email, "role": patient.role})
+    response = client.get(
+        f"/admin/orders/{order.id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_admin_order_detail_returns_404_for_unknown_order(client, db):
+    admin = User(
+        full_name="Missing Order Admin",
+        email="missing.order.admin@example.com",
+        phone_number="08000000105",
+        hashed_password="hashed",
+        role="admin",
+    )
+    db.add(admin)
+    db.commit()
+    db.refresh(admin)
+
+    token = create_access_token({"sub": admin.email, "role": admin.role})
+    response = client.get(
+        "/admin/orders/999999",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_verified_pharmacist_can_mark_processing_order_ready(client, db):
+    pharmacist = User(
+        full_name="Ready Pharmacist",
+        email="ready.pharmacist@example.com",
+        phone_number="08000000201",
+        hashed_password="hashed",
+        role="pharmacist",
+    )
+    patient = User(
+        full_name="Ready Patient",
+        email="ready.patient@example.com",
+        phone_number="08000000202",
+        hashed_password="hashed",
+        role="patient",
+    )
+    pharmacy = Pharmacy(name="Ready Pharmacy", city="Lagos")
+    db.add_all([pharmacist, patient, pharmacy])
+    db.commit()
+    db.refresh(pharmacist)
+    db.refresh(patient)
+    db.refresh(pharmacy)
+
+    profile = PharmacistProfile(
+        user_id=pharmacist.id,
+        pcn_number="PCN-READY-001",
+        license_number="LIC-READY-001",
+        license_expiry_date=date(2029, 12, 31),
+        professional_document="license.pdf",
+        government_id_type="NIN",
+        government_id_number="12345678901",
+        government_id_document="nin.pdf",
+        pharmacy_id=pharmacy.id,
+        professional_position="Pharmacist",
+        emergency_contact_name="Ready Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000203",
+        verification_status="verified",
+    )
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=2,
+        status="processing",
+    )
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": pharmacist.email,
+        "role": pharmacist.role,
+    })
+    response = client.post(
+        f"/orders/{order.id}/ready",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready_for_delivery"
+    db.refresh(order)
+    assert order.status == "ready_for_delivery"
+
+
+def test_pharmacist_cannot_mark_pending_order_ready(client, db):
+    pharmacist = User(
+        full_name="Pending Pharmacist",
+        email="pending.pharmacist@example.com",
+        phone_number="08000000204",
+        hashed_password="hashed",
+        role="pharmacist",
+    )
+    patient = User(
+        full_name="Pending Patient",
+        email="pending.patient@example.com",
+        phone_number="08000000205",
+        hashed_password="hashed",
+        role="patient",
+    )
+    pharmacy = Pharmacy(name="Pending Pharmacy", city="Lagos")
+    db.add_all([pharmacist, patient, pharmacy])
+    db.commit()
+    db.refresh(pharmacist)
+    db.refresh(patient)
+    db.refresh(pharmacy)
+
+    profile = PharmacistProfile(
+        user_id=pharmacist.id,
+        pcn_number="PCN-PENDING-001",
+        license_number="LIC-PENDING-001",
+        license_expiry_date=date(2029, 12, 31),
+        professional_document="license.pdf",
+        government_id_type="NIN",
+        government_id_number="12345678902",
+        government_id_document="nin.pdf",
+        pharmacy_id=pharmacy.id,
+        professional_position="Pharmacist",
+        emergency_contact_name="Pending Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000206",
+        verification_status="verified",
+    )
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=1,
+        status="pending",
+    )
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": pharmacist.email,
+        "role": pharmacist.role,
+    })
+    response = client.post(
+        f"/orders/{order.id}/ready",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Order is not currently being processed"
+    db.refresh(order)
+    assert order.status == "pending"

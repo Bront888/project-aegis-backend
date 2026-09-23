@@ -1,0 +1,220 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app import crud
+from app.dependencies import get_db
+from app.models import User
+from app.schemas import (
+    CourierVerificationDetail,
+    CourierVerificationSummary,
+    PharmacistVerificationDetail,
+    PharmacistVerificationSummary,
+    ProfessionalVerificationAuditResponse,
+    ProfessionalVerificationReject,
+)
+from app.security import require_admin
+
+router = APIRouter(prefix="/admin/verifications", tags=["Admin Verification"])
+
+
+def _pharmacist_summary(user: User, profile):
+    return PharmacistVerificationSummary(
+        user_id=user.id,
+        full_name=user.full_name,
+        email=user.email,
+        phone_number=user.phone_number,
+        profile_picture=user.profile_picture,
+        pharmacy_id=profile.pharmacy_id,
+        professional_position=profile.professional_position,
+        verification_status=profile.verification_status,
+    )
+
+
+def _pharmacist_detail(user: User, profile):
+    return PharmacistVerificationDetail(
+        user_id=user.id,
+        full_name=user.full_name,
+        email=user.email,
+        phone_number=user.phone_number,
+        profile_picture=user.profile_picture,
+        pharmacy_id=profile.pharmacy_id,
+        professional_position=profile.professional_position,
+        verification_status=profile.verification_status,
+        date_of_birth=user.date_of_birth,
+        residential_address=user.residential_address,
+        pcn_number=profile.pcn_number,
+        license_number=profile.license_number,
+        license_expiry_date=profile.license_expiry_date,
+        professional_document=profile.professional_document,
+        government_id_type=profile.government_id_type,
+        government_id_number=profile.government_id_number,
+        government_id_document=profile.government_id_document,
+        emergency_contact_name=profile.emergency_contact_name,
+        emergency_contact_relationship=profile.emergency_contact_relationship,
+        emergency_contact_phone=profile.emergency_contact_phone,
+    )
+
+
+def _courier_summary(user: User, profile):
+    return CourierVerificationSummary(
+        user_id=user.id,
+        full_name=user.full_name,
+        email=user.email,
+        phone_number=user.phone_number,
+        profile_picture=user.profile_picture,
+        vehicle_type=profile.vehicle_type,
+        delivery_coverage_area=profile.delivery_coverage_area,
+        verification_status=profile.verification_status,
+    )
+
+
+def _courier_detail(user: User, profile):
+    return CourierVerificationDetail(
+        user_id=user.id,
+        full_name=user.full_name,
+        email=user.email,
+        phone_number=user.phone_number,
+        profile_picture=user.profile_picture,
+        vehicle_type=profile.vehicle_type,
+        delivery_coverage_area=profile.delivery_coverage_area,
+        verification_status=profile.verification_status,
+        date_of_birth=user.date_of_birth,
+        residential_address=user.residential_address,
+        government_id_type=profile.government_id_type,
+        government_id_number=profile.government_id_number,
+        government_id_document=profile.government_id_document,
+        profile_document=profile.profile_document,
+        vehicle_registration_number=profile.vehicle_registration_number,
+        driver_license_number=profile.driver_license_number,
+        driver_license_expiry_date=profile.driver_license_expiry_date,
+        driver_license_document=profile.driver_license_document,
+        emergency_contact_name=profile.emergency_contact_name,
+        emergency_contact_relationship=profile.emergency_contact_relationship,
+        emergency_contact_phone=profile.emergency_contact_phone,
+    )
+
+
+@router.get("/pharmacists", response_model=list[PharmacistVerificationSummary])
+def list_pending_pharmacists(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    return [_pharmacist_summary(user, profile) for user, profile in crud.get_pending_pharmacists(db)]
+
+
+@router.get("/pharmacists/{user_id}", response_model=PharmacistVerificationDetail)
+def get_pharmacist_application(
+    user_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    result = crud.get_pharmacist_verification(db, user_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Pharmacist application not found")
+    user, profile = result
+    return _pharmacist_detail(user, profile)
+
+
+@router.post("/pharmacists/{user_id}/approve", response_model=PharmacistVerificationDetail)
+def approve_pharmacist(
+    user_id: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    result = crud.decide_professional_verification(db, user_id, "pharmacist", "verified", admin.id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Pharmacist application not found")
+    if result == "invalid_transition":
+        raise HTTPException(status_code=409, detail="Pharmacist verification is no longer pending")
+    user, profile = result
+    return _pharmacist_detail(user, profile)
+
+
+@router.post("/pharmacists/{user_id}/reject", response_model=PharmacistVerificationDetail)
+def reject_pharmacist(
+    user_id: int,
+    rejection: ProfessionalVerificationReject,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    result = crud.decide_professional_verification(db, user_id, "pharmacist", "rejected", admin.id, rejection.rejection_reason)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Pharmacist application not found")
+    if result == "invalid_transition":
+        raise HTTPException(status_code=409, detail="Pharmacist verification is no longer pending")
+    user, profile = result
+    return _pharmacist_detail(user, profile)
+
+
+@router.get("/pharmacists/{user_id}/history", response_model=list[ProfessionalVerificationAuditResponse])
+def pharmacist_verification_history(
+    user_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    if crud.get_pharmacist_verification(db, user_id) is None:
+        raise HTTPException(status_code=404, detail="Pharmacist application not found")
+    return crud.get_professional_verification_history(db, user_id, "pharmacist")
+
+
+@router.get("/couriers", response_model=list[CourierVerificationSummary])
+def list_pending_couriers(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    return [_courier_summary(user, profile) for user, profile in crud.get_pending_couriers(db)]
+
+
+@router.get("/couriers/{user_id}", response_model=CourierVerificationDetail)
+def get_courier_application(
+    user_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    result = crud.get_courier_verification(db, user_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Courier application not found")
+    user, profile = result
+    return _courier_detail(user, profile)
+
+
+@router.post("/couriers/{user_id}/approve", response_model=CourierVerificationDetail)
+def approve_courier(
+    user_id: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    result = crud.decide_professional_verification(db, user_id, "courier", "verified", admin.id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Courier application not found")
+    if result == "invalid_transition":
+        raise HTTPException(status_code=409, detail="Courier verification is no longer pending")
+    user, profile = result
+    return _courier_detail(user, profile)
+
+
+@router.post("/couriers/{user_id}/reject", response_model=CourierVerificationDetail)
+def reject_courier(
+    user_id: int,
+    rejection: ProfessionalVerificationReject,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    result = crud.decide_professional_verification(db, user_id, "courier", "rejected", admin.id, rejection.rejection_reason)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Courier application not found")
+    if result == "invalid_transition":
+        raise HTTPException(status_code=409, detail="Courier verification is no longer pending")
+    user, profile = result
+    return _courier_detail(user, profile)
+
+
+@router.get("/couriers/{user_id}/history", response_model=list[ProfessionalVerificationAuditResponse])
+def courier_verification_history(
+    user_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    if crud.get_courier_verification(db, user_id) is None:
+        raise HTTPException(status_code=404, detail="Courier application not found")
+    return crud.get_professional_verification_history(db, user_id, "courier")

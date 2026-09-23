@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from datetime import date, datetime
 
 
@@ -13,7 +13,10 @@ class UserCreate(BaseModel):
 class UserLogin(BaseModel):
     email: str
     password: str
-    role: str
+    # Kept optional for backwards compatibility with existing clients.
+    # Authentication is based on email/password; the database remains the
+    # authoritative source for the user's role.
+    role: str | None = None
 
 
 class UserUpdate(BaseModel):
@@ -67,11 +70,53 @@ class OrderTransition(BaseModel):
     status: str
 
 
+class AdminOrderDetailResponse(BaseModel):
+    id: int
+    patient_id: int
+    patient_name: str
+    pharmacy_id: int
+    pharmacy_name: str
+    courier_id: int | None = None
+    courier_name: str | None = None
+    medicine_name: str
+    quantity: int
+    status: str
+    prescription_required: bool = False
+    payment_id: int | None = None
+    payment_amount_kobo: int | None = None
+    payment_currency: str | None = None
+    payment_status: str | None = None
+    payment_provider: str | None = None
+    payment_provider_reference: str | None = None
+
+
+class AdminPaymentLedgerItem(BaseModel):
+    id: int
+    order_id: int
+    patient_id: int
+    patient_name: str
+    medicine_name: str
+    amount_kobo: int
+    currency: str
+    status: str
+    provider: str | None = None
+    provider_reference: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class MessageResponse(BaseModel):
     message: str
 
 
 class PharmacyCreate(BaseModel):
+    name: str
+    city: str
+
+
+class PharmacyUpdate(BaseModel):
     name: str
     city: str
 
@@ -124,6 +169,76 @@ class CourierCreate(BaseModel):
     driver_license_expiry_date: date
     driver_license_document: str
     delivery_coverage_area: str
+    emergency_contact_name: str
+    emergency_contact_relationship: str
+    emergency_contact_phone: str
+
+
+class ProfessionalVerificationReject(BaseModel):
+    rejection_reason: str = Field(min_length=1)
+
+
+class ProfessionalVerificationAuditResponse(BaseModel):
+    id: int
+    professional_user_id: int
+    professional_role: str
+    previous_status: str
+    new_status: str
+    performed_by: int
+    created_at: datetime
+    rejection_reason: str | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PharmacistVerificationSummary(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    phone_number: str
+    profile_picture: str | None = None
+    pharmacy_id: int
+    professional_position: str
+    verification_status: str
+
+
+class PharmacistVerificationDetail(PharmacistVerificationSummary):
+    date_of_birth: date | None = None
+    residential_address: str | None = None
+    pcn_number: str
+    license_number: str
+    license_expiry_date: date
+    professional_document: str
+    government_id_type: str
+    government_id_number: str
+    government_id_document: str
+    emergency_contact_name: str
+    emergency_contact_relationship: str
+    emergency_contact_phone: str
+
+
+class CourierVerificationSummary(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    phone_number: str
+    profile_picture: str | None = None
+    vehicle_type: str
+    delivery_coverage_area: str
+    verification_status: str
+
+
+class CourierVerificationDetail(CourierVerificationSummary):
+    date_of_birth: date | None = None
+    residential_address: str | None = None
+    government_id_type: str
+    government_id_number: str
+    government_id_document: str
+    profile_document: str
+    vehicle_registration_number: str
+    driver_license_number: str
+    driver_license_expiry_date: date
+    driver_license_document: str
     emergency_contact_name: str
     emergency_contact_relationship: str
     emergency_contact_phone: str
@@ -209,3 +324,19 @@ class PaymentReconciliationResponse(BaseModel):
     amount_match: bool
     status_match: bool
     has_discrepancy: bool
+
+
+class PharmacyAdminPharmacist(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    phone_number: str
+    professional_position: str
+    verification_status: str
+
+
+class PharmacyAdminDetail(BaseModel):
+    id: int
+    name: str
+    city: str
+    pharmacists: list[PharmacyAdminPharmacist]

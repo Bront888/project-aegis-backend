@@ -58,6 +58,27 @@ def get_order_prescription(
     return result
 
 
+@router.get(
+    "/prescriptions/order/{order_id}",
+    response_model=PrescriptionResponse,
+)
+def get_prescription_for_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("patient", "pharmacist", "admin")),
+):
+    result = crud.get_prescription_for_order(
+        db=db,
+        order_id=order_id,
+        current_user=current_user,
+    )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Prescription not found")
+    if result == "forbidden":
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
+    return result
+
+
 @router.post(
     "/prescriptions/{prescription_id}/review",
     response_model=PrescriptionResponse,
