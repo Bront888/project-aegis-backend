@@ -5,6 +5,7 @@ from app import crud
 from app.dependencies import get_db
 from app.models import User
 from app.schemas import (
+    AdminCourierSummary,
     CourierVerificationDetail,
     CourierVerificationSummary,
     PharmacistVerificationDetail,
@@ -155,6 +156,26 @@ def pharmacist_verification_history(
     if crud.get_pharmacist_verification(db, user_id) is None:
         raise HTTPException(status_code=404, detail="Pharmacist application not found")
     return crud.get_professional_verification_history(db, user_id, "pharmacist")
+
+
+@router.get("/courier-directory", response_model=list[AdminCourierSummary])
+def list_admin_couriers(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    return [
+        AdminCourierSummary(
+            user_id=user.id,
+            full_name=user.full_name,
+            email=user.email,
+            phone_number=user.phone_number,
+            vehicle_type=profile.vehicle_type,
+            delivery_coverage_area=profile.delivery_coverage_area,
+            verification_status=profile.verification_status,
+            active_order_count=active_order_count,
+        )
+        for user, profile, active_order_count in crud.get_admin_couriers(db)
+    ]
 
 
 @router.get("/couriers", response_model=list[CourierVerificationSummary])
