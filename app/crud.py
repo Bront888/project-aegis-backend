@@ -507,9 +507,6 @@ def get_professional_verification_history(db: Session, user_id: int, role: str):
 
 
 def transition_order(db: Session, order_id: int, target_status: str, current_user: User):
-    if current_user.role == "pharmacist":
-        return "forbidden"
-
     order = db.query(Order).filter(
         Order.id == order_id,
         Order.patient_id == current_user.id,
