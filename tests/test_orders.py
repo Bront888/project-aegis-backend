@@ -2154,3 +2154,131 @@ def test_admin_order_detail_returns_404_for_unknown_order(client, db):
     )
 
     assert response.status_code == 404
+
+
+def test_verified_pharmacist_can_mark_processing_order_ready(client, db):
+    pharmacist = User(
+        full_name="Ready Pharmacist",
+        email="ready.pharmacist@example.com",
+        phone_number="08000000201",
+        hashed_password="hashed",
+        role="pharmacist",
+    )
+    patient = User(
+        full_name="Ready Patient",
+        email="ready.patient@example.com",
+        phone_number="08000000202",
+        hashed_password="hashed",
+        role="patient",
+    )
+    pharmacy = Pharmacy(name="Ready Pharmacy", city="Lagos")
+    db.add_all([pharmacist, patient, pharmacy])
+    db.commit()
+    db.refresh(pharmacist)
+    db.refresh(patient)
+    db.refresh(pharmacy)
+
+    profile = PharmacistProfile(
+        user_id=pharmacist.id,
+        pcn_number="PCN-READY-001",
+        license_number="LIC-READY-001",
+        license_expiry_date=date(2029, 12, 31),
+        professional_document="license.pdf",
+        government_id_type="NIN",
+        government_id_number="12345678901",
+        government_id_document="nin.pdf",
+        pharmacy_id=pharmacy.id,
+        professional_position="Pharmacist",
+        emergency_contact_name="Ready Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000203",
+        verification_status="verified",
+    )
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=2,
+        status="processing",
+    )
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": pharmacist.email,
+        "role": pharmacist.role,
+    })
+    response = client.post(
+        f"/orders/{order.id}/ready",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready_for_delivery"
+    db.refresh(order)
+    assert order.status == "ready_for_delivery"
+
+
+def test_pharmacist_cannot_mark_pending_order_ready(client, db):
+    pharmacist = User(
+        full_name="Pending Pharmacist",
+        email="pending.pharmacist@example.com",
+        phone_number="08000000204",
+        hashed_password="hashed",
+        role="pharmacist",
+    )
+    patient = User(
+        full_name="Pending Patient",
+        email="pending.patient@example.com",
+        phone_number="08000000205",
+        hashed_password="hashed",
+        role="patient",
+    )
+    pharmacy = Pharmacy(name="Pending Pharmacy", city="Lagos")
+    db.add_all([pharmacist, patient, pharmacy])
+    db.commit()
+    db.refresh(pharmacist)
+    db.refresh(patient)
+    db.refresh(pharmacy)
+
+    profile = PharmacistProfile(
+        user_id=pharmacist.id,
+        pcn_number="PCN-PENDING-001",
+        license_number="LIC-PENDING-001",
+        license_expiry_date=date(2029, 12, 31),
+        professional_document="license.pdf",
+        government_id_type="NIN",
+        government_id_number="12345678902",
+        government_id_document="nin.pdf",
+        pharmacy_id=pharmacy.id,
+        professional_position="Pharmacist",
+        emergency_contact_name="Pending Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000206",
+        verification_status="verified",
+    )
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=1,
+        status="pending",
+    )
+    db.add_all([profile, order])
+    db.commit()
+    db.refresh(order)
+
+    token = create_access_token({
+        "sub": pharmacist.email,
+        "role": pharmacist.role,
+    })
+    response = client.post(
+        f"/orders/{order.id}/ready",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Order is not currently being processed"
+    db.refresh(order)
+    assert order.status == "pending"
