@@ -20,6 +20,7 @@ from app.models import (
     Pharmacy,
     PharmacistProfile,
     CourierProfile,
+    ProfessionalVerificationAudit,
     Prescription,
     PrescriptionAudit,
     CareUpdate,
@@ -136,15 +137,28 @@ def get_prescription_for_order(
     order_id: int,
     current_user: User,
 ):
-    return (
+    prescription = (
         db.query(Prescription)
         .join(Order, Prescription.order_id == Order.id)
-        .filter(
-            Prescription.order_id == order_id,
-            Order.patient_id == current_user.id,
-        )
+        .filter(Prescription.order_id == order_id)
         .first()
     )
+    if prescription is None:
+        return None
+
+    if current_user.role == "admin":
+        return prescription
+
+    if current_user.role == "patient":
+        return prescription if prescription.patient_id == current_user.id else None
+
+    if current_user.role == "pharmacist":
+        order = db.query(Order).filter(Order.id == order_id).first()
+        if order is not None and order.pharmacy_id == current_user.pharmacy_id:
+            return prescription
+        return "forbidden"
+
+    return "forbidden"
 
 
 def review_prescription(
@@ -434,7 +448,14 @@ def get_courier_verification(db: Session, user_id: int):
     )
 
 
-def decide_professional_verification(db: Session, user_id: int, role: str, target_status: str, performed_by: int, rejection_reason: str | None = None):
+def decide_professional_verification(
+    db: Session,
+    user_id: int,
+    role: str,
+    target_status: str,
+    performed_by: int,
+    rejection_reason: str | None = None,
+):
     if role == "pharmacist":
         result = get_pharmacist_verification(db, user_id)
     elif role == "courier":
@@ -477,12 +498,18 @@ def get_professional_verification_history(db: Session, user_id: int, role: str):
             ProfessionalVerificationAudit.professional_user_id == user_id,
             ProfessionalVerificationAudit.professional_role == role,
         )
-        .order_by(ProfessionalVerificationAudit.created_at.asc(), ProfessionalVerificationAudit.id.asc())
+        .order_by(
+            ProfessionalVerificationAudit.created_at.asc(),
+            ProfessionalVerificationAudit.id.asc(),
+        )
         .all()
     )
 
 
 def transition_order(db: Session, order_id: int, target_status: str, current_user: User):
+    if current_user.role == "pharmacist":
+        return "forbidden"
+
     order = db.query(Order).filter(
         Order.id == order_id,
         Order.patient_id == current_user.id,
@@ -512,12 +539,19 @@ def transition_order(db: Session, order_id: int, target_status: str, current_use
 def get_orders(db: Session, current_user: User):
     if current_user.role == "admin":
         return db.query(Order).all()
+    if current_user.role == "pharmacist":
+        return db.query(Order).filter(Order.pharmacy_id == current_user.pharmacy_id).all()
     return db.query(Order).filter(Order.patient_id == current_user.id).all()
 
 
 def get_order(db: Session, order_id: int, current_user: User):
     if current_user.role == "admin":
         return db.query(Order).filter(Order.id == order_id).first()
+    if current_user.role == "pharmacist":
+        return db.query(Order).filter(
+            Order.id == order_id,
+            Order.pharmacy_id == current_user.pharmacy_id,
+        ).first()
     return db.query(Order).filter(
         Order.patient_id == current_user.id,
         Order.id == order_id,
