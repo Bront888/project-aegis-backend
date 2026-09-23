@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
 from app.models import Order, Payment, User
-from app.schemas import AdminPaymentLedgerItem, AdminPaymentReconciliationResponse
+from app.schemas import AdminPaymentLedgerItem, PaymentReconciliationResponse
 from app.security import require_admin
 from app.payments.providers.base import PaymentProviderError
 from app.payments.providers.paystack import PaystackProvider
@@ -50,7 +50,7 @@ def list_admin_payments(
 
 @router.get(
     "/{payment_id}/reconcile",
-    response_model=AdminPaymentReconciliationResponse,
+    response_model=PaymentReconciliationResponse,
 )
 def reconcile_admin_payment(
     payment_id: int,
