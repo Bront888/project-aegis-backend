@@ -33,8 +33,8 @@ def _token(user):
     return create_access_token({"sub": user.email, "role": user.role})
 
 
-def _payment(db):
-    patient = _patient(db)
+def _payment(db, patient=None):
+    patient = patient or _patient(db)
     pharmacy = Pharmacy(name="Reconciliation Pharmacy", city="Lagos")
     db.add(pharmacy)
     db.flush()
@@ -102,7 +102,7 @@ def test_admin_can_reconcile_payment(client, db, monkeypatch):
 
 def test_non_admin_cannot_reconcile_payment(client, db):
     patient = _patient(db)
-    payment = _payment(db)
+    payment = _payment(db, patient=patient)
 
     response = client.get(
         f"/admin/payments/{payment.id}/reconcile",
