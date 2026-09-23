@@ -147,6 +147,39 @@ def review_order(
 
     return result
 
+
+@router.post("/orders/{order_id}/ready", response_model=OrderResponse)
+def mark_order_ready(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_pharmacist),
+):
+    result = crud.mark_order_ready(
+        db,
+        order_id,
+        current_user,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found",
+        )
+
+    if result == "order_not_processing":
+        raise HTTPException(
+            status_code=409,
+            detail="Order is not currently being processed",
+        )
+
+    if result == "invalid_transition":
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid order status transition",
+        )
+
+    return result
+
 @router.post("/orders/{order_id}/accept", response_model=OrderResponse)
 def assign_courier(
     order_id: int,
