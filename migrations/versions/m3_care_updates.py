@@ -9,7 +9,7 @@ import sqlalchemy as sa
 
 
 revision = "m3_care_updates"
-down_revision = None
+down_revision = "c2d7e4f1a8b3"
 branch_labels = None
 depends_on = None
 
