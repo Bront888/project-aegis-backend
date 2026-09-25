@@ -568,6 +568,15 @@ def get_orders(db: Session, current_user: User):
         return db.query(Order).all()
     if current_user.role == "pharmacist":
         return db.query(Order).filter(Order.pharmacy_id == current_user.pharmacy_id).all()
+    if current_user.role == "courier":
+        return (
+            db.query(Order)
+            .filter(
+                ((Order.status == "ready_for_delivery") & (Order.courier_id.is_(None)))
+                | (Order.courier_id == current_user.id)
+            )
+            .all()
+        )
     return db.query(Order).filter(Order.patient_id == current_user.id).all()
 
 
