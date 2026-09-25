@@ -2282,3 +2282,116 @@ def test_pharmacist_cannot_mark_pending_order_ready(client, db):
     assert response.json()["detail"] == "Order is not currently being processed"
     db.refresh(order)
     assert order.status == "pending"
+
+
+def test_courier_lists_available_and_assigned_deliveries(db):
+    patient = User(
+        full_name="Courier Queue Patient",
+        email="courier.queue.patient@example.com",
+        phone_number="08000000301",
+        hashed_password="hashed",
+        role="patient",
+    )
+    courier = User(
+        full_name="Courier Queue",
+        email="courier.queue@example.com",
+        phone_number="08000000302",
+        hashed_password="hashed",
+        role="courier",
+    )
+    other_courier = User(
+        full_name="Other Courier",
+        email="other.courier.queue@example.com",
+        phone_number="08000000303",
+        hashed_password="hashed",
+        role="courier",
+    )
+    pharmacy = Pharmacy(name="Courier Queue Pharmacy", city="Lagos")
+    db.add_all([patient, courier, other_courier, pharmacy])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(courier)
+    db.refresh(other_courier)
+    db.refresh(pharmacy)
+
+    available = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=1,
+        status="ready_for_delivery",
+    )
+    assigned = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=courier.id,
+        medicine_name="Amoxicillin",
+        quantity=2,
+        status="ready_for_delivery",
+    )
+    other = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=other_courier.id,
+        medicine_name="Ibuprofen",
+        quantity=3,
+        status="out_for_delivery",
+    )
+    db.add_all([available, assigned, other])
+    db.commit()
+
+    orders = get_orders(db, courier)
+
+    assert {order.id for order in orders} == {available.id, assigned.id}
+
+
+def test_courier_can_view_available_or_assigned_order_only(db):
+    patient = User(
+        full_name="Courier Access Patient",
+        email="courier.access.patient@example.com",
+        phone_number="08000000304",
+        hashed_password="hashed",
+        role="patient",
+    )
+    courier = User(
+        full_name="Courier Access",
+        email="courier.access@example.com",
+        phone_number="08000000305",
+        hashed_password="hashed",
+        role="courier",
+    )
+    other_courier = User(
+        full_name="Other Access Courier",
+        email="other.access.courier@example.com",
+        phone_number="08000000306",
+        hashed_password="hashed",
+        role="courier",
+    )
+    pharmacy = Pharmacy(name="Courier Access Pharmacy", city="Lagos")
+    db.add_all([patient, courier, other_courier, pharmacy])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(courier)
+    db.refresh(other_courier)
+    db.refresh(pharmacy)
+
+    available = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        medicine_name="Paracetamol",
+        quantity=1,
+        status="ready_for_delivery",
+    )
+    assigned_to_other = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=other_courier.id,
+        medicine_name="Amoxicillin",
+        quantity=1,
+        status="ready_for_delivery",
+    )
+    db.add_all([available, assigned_to_other])
+    db.commit()
+
+    assert get_order(db, available.id, courier) is not None
+    assert get_order(db, assigned_to_other.id, courier) is None
