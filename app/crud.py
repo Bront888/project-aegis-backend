@@ -588,6 +588,14 @@ def get_order(db: Session, order_id: int, current_user: User):
             Order.id == order_id,
             Order.pharmacy_id == current_user.pharmacy_id,
         ).first()
+    if current_user.role == "courier":
+        return db.query(Order).filter(
+            Order.id == order_id,
+            (
+                ((Order.status == "ready_for_delivery") & (Order.courier_id.is_(None)))
+                | (Order.courier_id == current_user.id)
+            ),
+        ).first()
     return db.query(Order).filter(
         Order.patient_id == current_user.id,
         Order.id == order_id,
