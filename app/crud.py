@@ -415,7 +415,10 @@ def get_pending_pharmacists(db: Session):
     return (
         db.query(User, PharmacistProfile)
         .join(PharmacistProfile, PharmacistProfile.user_id == User.id)
-        .filter(User.role == "pharmacist", PharmacistProfile.verification_status == "pending")
+        .filter(
+            User.role == "pharmacist",
+            PharmacistProfile.verification_status == "pending",
+        )
         .order_by(PharmacistProfile.id.asc())
         .all()
     )
@@ -450,6 +453,7 @@ def get_admin_couriers(db: Session):
         .all()
     )
 
+
 def get_pending_couriers(db: Session):
     return (
         db.query(User, CourierProfile)
@@ -476,6 +480,27 @@ def get_courier_verification(db: Session, user_id: int):
         .filter(User.id == user_id, User.role == "courier")
         .first()
     )
+
+
+def get_admin_courier_operations(db: Session, user_id: int):
+    result = get_courier_verification(db, user_id)
+    if result is None:
+        return None
+
+    user, profile = result
+    active_orders = (
+        db.query(Order, User, Pharmacy)
+        .join(User, User.id == Order.patient_id)
+        .join(Pharmacy, Pharmacy.id == Order.pharmacy_id)
+        .filter(
+            Order.courier_id == user_id,
+            Order.status.notin_({"delivered", "cancelled"}),
+        )
+        .order_by(Order.id.desc())
+        .all()
+    )
+    history = get_professional_verification_history(db, user_id, "courier")
+    return user, profile, active_orders, history
 
 
 def decide_professional_verification(
