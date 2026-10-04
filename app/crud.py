@@ -494,7 +494,7 @@ def get_admin_courier_operations(db: Session, user_id: int):
         .join(Pharmacy, Pharmacy.id == Order.pharmacy_id)
         .filter(
             Order.courier_id == user_id,
-            Order.status.notin_({"delivered", "cancelled"}),
+            Order.status.notin_(["delivered", "cancelled"]),
         )
         .order_by(Order.id.desc())
         .all()
