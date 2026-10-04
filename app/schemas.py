@@ -255,6 +255,23 @@ class CourierVerificationDetail(CourierVerificationSummary):
     emergency_contact_phone: str
 
 
+class AdminCourierOperationalOrder(BaseModel):
+    id: int
+    patient_id: int
+    patient_name: str
+    pharmacy_id: int
+    pharmacy_name: str
+    medicine_name: str
+    quantity: int
+    status: str
+
+
+class AdminCourierOperationsDetail(CourierVerificationDetail):
+    active_order_count: int
+    active_orders: list[AdminCourierOperationalOrder]
+    verification_history: list[ProfessionalVerificationAuditResponse]
+
+
 class PrescriptionCreate(BaseModel):
     order_id: int
     document_reference: str
