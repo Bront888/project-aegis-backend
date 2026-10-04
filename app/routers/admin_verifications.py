@@ -5,6 +5,8 @@ from app import crud
 from app.dependencies import get_db
 from app.models import User
 from app.schemas import (
+    AdminCourierOperationsDetail,
+    AdminCourierOperationalOrder,
     AdminCourierSummary,
     CourierVerificationDetail,
     CourierVerificationSummary,
@@ -197,6 +199,43 @@ def get_courier_application(
         raise HTTPException(status_code=404, detail="Courier application not found")
     user, profile = result
     return _courier_detail(user, profile)
+
+
+@router.get(
+    "/couriers/{user_id}/operations",
+    response_model=AdminCourierOperationsDetail,
+)
+def get_courier_operations(
+    user_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    result = crud.get_admin_courier_operations(db, user_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Courier application not found")
+
+    user, profile, active_orders, history = result
+    return AdminCourierOperationsDetail(
+        **_courier_detail(user, profile).model_dump(),
+        active_order_count=len(active_orders),
+        active_orders=[
+            AdminCourierOperationalOrder(
+                id=order.id,
+                patient_id=patient.id,
+                patient_name=patient.full_name,
+                pharmacy_id=pharmacy.id,
+                pharmacy_name=pharmacy.name,
+                medicine_name=order.medicine_name,
+                quantity=order.quantity,
+                status=order.status,
+            )
+            for order, patient, pharmacy in active_orders
+        ],
+        verification_history=[
+            ProfessionalVerificationAuditResponse.model_validate(entry)
+            for entry in history
+        ],
+    )
 
 
 @router.post("/couriers/{user_id}/approve", response_model=CourierVerificationDetail)
