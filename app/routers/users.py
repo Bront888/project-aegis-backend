@@ -13,11 +13,13 @@ from app.schemas import (
     Token,
     PharmacistCreate,
     CourierCreate,
+    CourierProfileResponse,
 )
 from app.security import (
     create_access_token,
     get_current_active_user,
     require_patient,
+    require_courier,
 )
 
 
@@ -30,6 +32,37 @@ def get_profile(
     db: Session = Depends(get_db),
 ):
     return crud.get_user_profile(db=db, current_user=current_user)
+
+
+@router.get("/me/courier-profile", response_model=CourierProfileResponse)
+def get_courier_profile(
+    current_user=Depends(require_courier),
+    db: Session = Depends(get_db),
+):
+    profile = crud.get_courier_profile(db=db, current_user=current_user)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Courier profile not found")
+
+    user, courier_profile = profile
+    return CourierProfileResponse(
+        user_id=user.id,
+        full_name=user.full_name,
+        email=user.email,
+        phone_number=user.phone_number,
+        date_of_birth=user.date_of_birth,
+        residential_address=user.residential_address,
+        profile_picture=user.profile_picture,
+        government_id_type=courier_profile.government_id_type,
+        vehicle_type=courier_profile.vehicle_type,
+        vehicle_registration_number=courier_profile.vehicle_registration_number,
+        driver_license_number=courier_profile.driver_license_number,
+        driver_license_expiry_date=courier_profile.driver_license_expiry_date,
+        delivery_coverage_area=courier_profile.delivery_coverage_area,
+        emergency_contact_name=courier_profile.emergency_contact_name,
+        emergency_contact_relationship=courier_profile.emergency_contact_relationship,
+        emergency_contact_phone=courier_profile.emergency_contact_phone,
+        verification_status=courier_profile.verification_status,
+    )
 
 
 @router.patch("/me", response_model=UserResponse)
