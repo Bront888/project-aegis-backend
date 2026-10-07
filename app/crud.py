@@ -605,6 +605,20 @@ def get_orders(db: Session, current_user: User):
     return db.query(Order).filter(Order.patient_id == current_user.id).all()
 
 
+def get_courier_delivery_history(db: Session, current_user: User):
+    if current_user.role != "courier":
+        return []
+    return (
+        db.query(Order)
+        .filter(
+            Order.courier_id == current_user.id,
+            Order.status == "delivered",
+        )
+        .order_by(Order.id.desc())
+        .all()
+    )
+
+
 def get_order(db: Session, order_id: int, current_user: User):
     if current_user.role == "admin":
         return db.query(Order).filter(Order.id == order_id).first()
