@@ -228,6 +228,26 @@ class CourierVerificationSummary(BaseModel):
     verification_status: str
 
 
+class CourierProfileResponse(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    phone_number: str
+    date_of_birth: date | None = None
+    residential_address: str | None = None
+    profile_picture: str | None = None
+    government_id_type: str
+    vehicle_type: str
+    vehicle_registration_number: str
+    driver_license_number: str
+    driver_license_expiry_date: date
+    delivery_coverage_area: str
+    emergency_contact_name: str
+    emergency_contact_relationship: str
+    emergency_contact_phone: str
+    verification_status: str
+
+
 class AdminCourierSummary(BaseModel):
     user_id: int
     full_name: str
