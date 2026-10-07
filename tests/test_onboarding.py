@@ -832,3 +832,53 @@ def test_verified_courier_can_login_as_courier(client, db):
     assert data["token_type"] == "bearer"
     assert data["access_token"]
     
+
+
+def test_courier_can_read_own_profile_through_api(client, db):
+    registration = client.post(
+        "/users/register/courier",
+        json={
+            "full_name": "Profile Courier",
+            "email": "profile.courier@example.com",
+            "phone_number": "08000000018",
+            "password": "password123",
+            "date_of_birth": "1998-01-01",
+            "residential_address": "Lagos",
+            "government_id_type": "NIN",
+            "government_id_number": "12345678918",
+            "government_id_document": "nin.pdf",
+            "profile_document": "profile.pdf",
+            "vehicle_type": "Motorcycle",
+            "vehicle_registration_number": "ABC-PROFILE-001",
+            "driver_license_number": "DL-PROFILE-001",
+            "driver_license_expiry_date": "2028-06-30",
+            "driver_license_document": "license.pdf",
+            "delivery_coverage_area": "Lagos Mainland",
+            "emergency_contact_name": "Profile Contact",
+            "emergency_contact_relationship": "Sibling",
+            "emergency_contact_phone": "08000000019",
+        },
+    )
+    assert registration.status_code == 201
+
+    login = client.post(
+        "/users/login",
+        json={
+            "email": "profile.courier@example.com",
+            "password": "password123",
+            "role": "courier",
+        },
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    response = client.get("/users/me/courier-profile", headers=headers)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["user_id"] == registration.json()["id"]
+    assert data["vehicle_type"] == "Motorcycle"
+    assert data["vehicle_registration_number"] == "ABC-PROFILE-001"
+    assert data["delivery_coverage_area"] == "Lagos Mainland"
+    assert data["emergency_contact_name"] == "Profile Contact"
+    assert data["verification_status"] == "pending"
