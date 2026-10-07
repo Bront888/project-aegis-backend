@@ -2395,3 +2395,128 @@ def test_courier_can_view_available_or_assigned_order_only(db):
 
     assert get_order(db, available.id, courier) is not None
     assert get_order(db, assigned_to_other.id, courier) is None
+
+
+def test_courier_delivery_history_returns_only_own_delivered_orders(db):
+    patient = User(
+        full_name="History Patient",
+        email="history.patient@example.com",
+        phone_number="08000000401",
+        hashed_password="hashed",
+        role="patient",
+    )
+    courier = User(
+        full_name="History Courier",
+        email="history.courier@example.com",
+        phone_number="08000000402",
+        hashed_password="hashed",
+        role="courier",
+    )
+    other_courier = User(
+        full_name="Other History Courier",
+        email="other.history.courier@example.com",
+        phone_number="08000000403",
+        hashed_password="hashed",
+        role="courier",
+    )
+    pharmacy = Pharmacy(name="History Pharmacy", city="Lagos")
+    db.add_all([patient, courier, other_courier, pharmacy])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(courier)
+    db.refresh(other_courier)
+    db.refresh(pharmacy)
+
+    delivered = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=courier.id,
+        medicine_name="Amoxicillin",
+        quantity=2,
+        status="delivered",
+    )
+    active = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=courier.id,
+        medicine_name="Paracetamol",
+        quantity=1,
+        status="out_for_delivery",
+    )
+    other_delivered = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=other_courier.id,
+        medicine_name="Ibuprofen",
+        quantity=3,
+        status="delivered",
+    )
+    db.add_all([delivered, active, other_delivered])
+    db.commit()
+
+    from app.crud import get_courier_delivery_history
+    history = get_courier_delivery_history(db, courier)
+
+    assert [order.id for order in history] == [delivered.id]
+
+
+def test_verified_courier_can_list_delivery_history_through_api(client, db):
+    patient = User(
+        full_name="API History Patient",
+        email="api.history.patient@example.com",
+        phone_number="08000000404",
+        hashed_password="hashed",
+        role="patient",
+    )
+    courier = User(
+        full_name="API History Courier",
+        email="api.history.courier@example.com",
+        phone_number="08000000405",
+        hashed_password="hashed",
+        role="courier",
+    )
+    pharmacy = Pharmacy(name="API History Pharmacy", city="Lagos")
+    db.add_all([patient, courier, pharmacy])
+    db.commit()
+    db.refresh(patient)
+    db.refresh(courier)
+    db.refresh(pharmacy)
+
+    profile = CourierProfile(
+        user_id=courier.id,
+        government_id_type="NIN",
+        government_id_number="12345678941",
+        government_id_document="nin.pdf",
+        profile_document="profile.pdf",
+        vehicle_type="Motorcycle",
+        vehicle_registration_number="HIS-001-XY",
+        driver_license_number="DL-HISTORY-001",
+        driver_license_expiry_date=date(2028, 12, 31),
+        driver_license_document="license.pdf",
+        delivery_coverage_area="Lagos Mainland",
+        emergency_contact_name="History Contact",
+        emergency_contact_relationship="Sibling",
+        emergency_contact_phone="08000000406",
+        verification_status="verified",
+    )
+    order = Order(
+        patient_id=patient.id,
+        pharmacy_id=pharmacy.id,
+        courier_id=courier.id,
+        medicine_name="Amoxicillin",
+        quantity=2,
+        status="delivered",
+    )
+    db.add_all([profile, order])
+    db.commit()
+
+    token = create_access_token({"sub": courier.email, "role": courier.role})
+    response = client.get(
+        "/orders/history",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["medicine_name"] == "Amoxicillin"
+    assert response.json()[0]["status"] == "delivered"
