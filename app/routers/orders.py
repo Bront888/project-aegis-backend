@@ -30,6 +30,14 @@ def get_orders(
     return crud.get_orders(db, current_user)
 
 
+@router.get("/history", response_model=list[OrderResponse])
+def get_courier_delivery_history(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_courier),
+):
+    return crud.get_courier_delivery_history(db, current_user)
+
+
 @router.get("/{order_id}", response_model=OrderResponse)
 def get_order(
     order_id: int,
