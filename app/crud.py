@@ -411,6 +411,15 @@ def create_courier(db: Session, courier_data: CourierCreate):
     return user
 
 
+def get_courier_profile(db: Session, current_user: User):
+    return (
+        db.query(User, CourierProfile)
+        .join(CourierProfile, CourierProfile.user_id == User.id)
+        .filter(User.id == current_user.id, User.role == "courier")
+        .first()
+    )
+
+
 def get_pending_pharmacists(db: Session):
     return (
         db.query(User, PharmacistProfile)
