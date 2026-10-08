@@ -3,6 +3,7 @@ from datetime import date
 from app.crud import complete_delivery
 from app.models import (
     CourierEarning,
+    CourierEarningPolicy,
     CourierLedgerEntry,
     CourierProfile,
     Order,
@@ -146,3 +147,40 @@ def test_pending_courier_cannot_read_earnings(client, db):
     )
 
     assert response.status_code == 403
+
+
+def test_active_earning_policy_controls_delivery_earning(db):
+    courier = _courier(db, "policy-finance@example.com", "08000000106")
+    policy = CourierEarningPolicy(
+        amount_kobo=75_000,
+        currency="NGN",
+        active=True,
+    )
+    db.add(policy)
+    db.commit()
+
+    order = _order(db, courier)
+    complete_delivery(db, order.id, courier)
+
+    earning = db.query(CourierEarning).filter(
+        CourierEarning.order_id == order.id
+    ).one()
+    assert earning.amount_kobo == 75_000
+
+
+def test_courier_can_read_earnings_history(client, db):
+    courier = _courier(db, "history-finance@example.com", "08000000107")
+    order = _order(db, courier, "Paracetamol")
+    complete_delivery(db, order.id, courier)
+
+    token = create_access_token({"sub": courier.email, "role": courier.role})
+    response = client.get(
+        "/courier/earnings/history",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["order_id"] == order.id
+    assert data[0]["amount_kobo"] == 50_000
