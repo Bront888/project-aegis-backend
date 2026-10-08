@@ -187,3 +187,54 @@ class Payment(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
+
+
+class CourierEarningPolicy(Base):
+    __tablename__ = "courier_earning_policies"
+
+    id = mapped_column(Integer, primary_key=True)
+    amount_kobo = mapped_column(Integer, nullable=False)
+    currency = mapped_column(String, nullable=False, default="NGN")
+    active = mapped_column(Boolean, nullable=False, default=True)
+    created_at = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+
+class CourierEarning(Base):
+    __tablename__ = "courier_earnings"
+
+    id = mapped_column(Integer, primary_key=True)
+    courier_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    order_id = mapped_column(ForeignKey("orders.id"), unique=True, nullable=False)
+    amount_kobo = mapped_column(Integer, nullable=False)
+    currency = mapped_column(String, nullable=False, default="NGN")
+    status = mapped_column(String, nullable=False, default="available")
+    created_at = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+
+class CourierLedgerEntry(Base):
+    __tablename__ = "courier_ledger_entries"
+
+    id = mapped_column(Integer, primary_key=True)
+    courier_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    earning_id = mapped_column(
+        ForeignKey("courier_earnings.id"),
+        unique=True,
+        nullable=True,
+    )
+    entry_type = mapped_column(String, nullable=False)
+    amount_kobo = mapped_column(Integer, nullable=False)
+    currency = mapped_column(String, nullable=False, default="NGN")
+    description = mapped_column(String, nullable=False)
+    created_at = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
