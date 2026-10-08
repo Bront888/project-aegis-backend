@@ -70,14 +70,9 @@ def authenticate_user(db: Session, login_data: UserLogin):
         )
         if profile is None or profile.verification_status != "verified":
             return None
-    if entering_user.role == "courier":
-        profile = (
-            db.query(CourierProfile)
-            .filter(CourierProfile.user_id == entering_user.id)
-            .first()
-        )
-        if profile is None or profile.verification_status != "verified":
-            return None
+    # Courier accounts may authenticate before professional verification so
+    # they can access onboarding/profile state. Protected courier operations
+    # enforce verification through require_verified_courier.
     return entering_user
 
 
