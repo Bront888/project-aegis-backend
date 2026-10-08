@@ -1,7 +1,7 @@
 """add courier earnings and ledger
 
 Revision ID: m5_10_courier_finance
-Revises: c2d7e4f1a8b3
+Revises: m3_care_updates
 Create Date: 2026-10-08
 """
 
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 
 revision = "m5_10_courier_finance"
-down_revision = "c2d7e4f1a8b3"
+down_revision = "m3_care_updates"
 branch_labels = None
 depends_on = None
 
