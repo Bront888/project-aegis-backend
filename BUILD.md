@@ -339,6 +339,37 @@ Do not replace domain-level payment logic with provider-specific shortcuts.
 
 ---
 
+## M5.10 — Courier Earnings Finance Slice
+
+The courier financial foundation is now implemented as the first mobile-facing slice of S9 Payments & Finance.
+
+Architecture decisions:
+
+- courier balances are ledger-derived; no authoritative balance fields are stored on CourierProfile;
+- a successful delivery creates exactly one CourierEarning linked to the order and courier;
+- each earning creates one corresponding CourierLedgerEntry credit;
+- earning amount is stored as integer kobo with NGN currency;
+- the initial fixed earning policy is data-backed and seeded at ₦500 per completed delivery;
+- the earning policy can be changed by replacing the active policy record;
+- courier finance endpoints are restricted to verified couriers and scoped to the authenticated courier;
+- withdrawal execution is intentionally deferred to the S9 withdrawal capability.
+
+Implemented endpoints:
+
+GET /courier/earnings
+GET /courier/earnings/history
+
+The complete-delivery transaction now creates the earning and ledger credit together with the delivered order state change.
+
+Verification coverage includes:
+
+- one earning per completed delivery;
+- duplicate completion protection;
+- configurable earning policy;
+- courier ownership scoping;
+- verified-courier authorization;
+- earnings history API.
+
 ## 12. Completed Backend Sprints
 
 ### S1 — Backend Foundation
