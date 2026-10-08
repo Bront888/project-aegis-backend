@@ -6,6 +6,7 @@ from app.routers.admin_payments import router as admin_payments_router
 from app.routers.admin_pharmacies import router as admin_pharmacies_router
 from app.routers.admin_verifications import router as admin_verifications_router
 from app.routers.care import router as care_router
+from app.routers.courier_finance import router as courier_finance_router
 from app.routers.orders import router as orders_router
 from app.routers.payments import router as payments_router
 from app.routers.pharmacies import router as pharmacies_router
@@ -20,6 +21,7 @@ app.include_router(pharmacies_router)
 app.include_router(prescriptions_router)
 app.include_router(payments_router)
 app.include_router(care_router)
+app.include_router(courier_finance_router)
 app.include_router(admin_verifications_router)
 app.include_router(admin_pharmacies_router)
 app.include_router(admin_orders_router)
