@@ -388,3 +388,22 @@ class PharmacyAdminDetail(BaseModel):
     name: str
     city: str
     pharmacists: list[PharmacyAdminPharmacist]
+
+class CourierEarningResponse(BaseModel):
+    id: int
+    order_id: int
+    medicine_name: str
+    amount_kobo: int
+    currency: str
+    status: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CourierEarningsSummary(BaseModel):
+    available_balance_kobo: int
+    pending_earnings_kobo: int
+    total_earned_kobo: int
+    currency: str
+    recent_earnings: list[CourierEarningResponse]
