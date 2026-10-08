@@ -25,6 +25,9 @@ from app.models import (
     Prescription,
     PrescriptionAudit,
     CareUpdate,
+    CourierEarningPolicy,
+    CourierEarning,
+    CourierLedgerEntry,
 )
 from app.security import hash_password, verify_password
 from app.order_state import is_valid_transition
@@ -755,6 +758,63 @@ def start_delivery(db: Session, order_id: int, current_user: User):
     return order
 
 
+COURIER_DEFAULT_EARNING_KOBO = 50_000
+
+
+def get_active_courier_earning_policy(db: Session):
+    policy = (
+        db.query(CourierEarningPolicy)
+        .filter(CourierEarningPolicy.active.is_(True))
+        .order_by(CourierEarningPolicy.id.desc())
+        .first()
+    )
+    if policy is None:
+        policy = CourierEarningPolicy(
+            amount_kobo=COURIER_DEFAULT_EARNING_KOBO,
+            currency="NGN",
+            active=True,
+        )
+        db.add(policy)
+        db.flush()
+    return policy
+
+
+def create_courier_earning_for_delivery(
+    db: Session,
+    order: Order,
+    current_user: User,
+):
+    existing = (
+        db.query(CourierEarning)
+        .filter(CourierEarning.order_id == order.id)
+        .first()
+    )
+    if existing is not None:
+        return existing
+
+    policy = get_active_courier_earning_policy(db)
+    earning = CourierEarning(
+        courier_id=current_user.id,
+        order_id=order.id,
+        amount_kobo=policy.amount_kobo,
+        currency=policy.currency,
+        status="available",
+    )
+    db.add(earning)
+    db.flush()
+    db.add(
+        CourierLedgerEntry(
+            courier_id=current_user.id,
+            earning_id=earning.id,
+            entry_type="earning",
+            amount_kobo=earning.amount_kobo,
+            currency=earning.currency,
+            description=f"Delivery earning for order #{order.id}",
+        )
+    )
+    return earning
+
+
 def complete_delivery(db: Session, order_id: int, current_user: User):
     order = db.query(Order).filter(
         Order.id == order_id,
@@ -767,6 +827,64 @@ def complete_delivery(db: Session, order_id: int, current_user: User):
     if not is_valid_transition(order.status, "delivered"):
         return "invalid_transition"
     order.status = "delivered"
+    create_courier_earning_for_delivery(db, order, current_user)
     db.commit()
     db.refresh(order)
     return order
+
+
+def get_courier_earnings_summary(db: Session, current_user: User):
+    total_earned = (
+        db.query(func.coalesce(func.sum(CourierEarning.amount_kobo), 0))
+        .filter(CourierEarning.courier_id == current_user.id)
+        .scalar()
+    )
+    pending = (
+        db.query(func.coalesce(func.sum(CourierEarning.amount_kobo), 0))
+        .filter(
+            CourierEarning.courier_id == current_user.id,
+            CourierEarning.status == "pending",
+        )
+        .scalar()
+    )
+    available = (
+        db.query(func.coalesce(func.sum(CourierLedgerEntry.amount_kobo), 0))
+        .filter(CourierLedgerEntry.courier_id == current_user.id)
+        .scalar()
+    )
+    recent = (
+        db.query(CourierEarning, Order)
+        .join(Order, Order.id == CourierEarning.order_id)
+        .filter(CourierEarning.courier_id == current_user.id)
+        .order_by(CourierEarning.created_at.desc(), CourierEarning.id.desc())
+        .limit(10)
+        .all()
+    )
+    return {
+        "available_balance_kobo": int(available or 0),
+        "pending_earnings_kobo": int(pending or 0),
+        "total_earned_kobo": int(total_earned or 0),
+        "currency": "NGN",
+        "recent_earnings": [
+            {
+                "id": earning.id,
+                "order_id": order.id,
+                "medicine_name": order.medicine_name,
+                "amount_kobo": earning.amount_kobo,
+                "currency": earning.currency,
+                "status": earning.status,
+                "created_at": earning.created_at,
+            }
+            for earning, order in recent
+        ],
+    }
+
+
+def get_courier_earnings_history(db: Session, current_user: User):
+    return (
+        db.query(CourierEarning, Order)
+        .join(Order, Order.id == CourierEarning.order_id)
+        .filter(CourierEarning.courier_id == current_user.id)
+        .order_by(CourierEarning.created_at.desc(), CourierEarning.id.desc())
+        .all()
+    )
