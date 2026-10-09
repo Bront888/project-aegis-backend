@@ -730,7 +730,7 @@ def test_pharmacist_cannot_login_as_patient(client, db):
     assert login.json()["detail"] == "Invalid email or password"
 
 
-def test_pending_courier_cannot_login_as_courier(client, db):
+def test_pending_courier_can_login_for_onboarding(client, db):
     registration = client.post(
         "/users/register/courier",
         json={
@@ -767,8 +767,9 @@ def test_pending_courier_cannot_login_as_courier(client, db):
         },
     )
 
-    assert login.status_code == 401
-    assert login.json()["detail"] == "Invalid email or password"
+    assert login.status_code == 200
+    assert login.json()["role"] == "courier"
+    assert login.json()["access_token"]
 
 
 def test_verified_courier_can_login_as_courier(client, db):

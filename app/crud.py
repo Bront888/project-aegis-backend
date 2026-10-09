@@ -70,9 +70,8 @@ def authenticate_user(db: Session, login_data: UserLogin):
         )
         if profile is None or profile.verification_status != "verified":
             return None
-    # Courier accounts may authenticate before professional verification so
-    # they can access onboarding/profile state. Protected courier operations
-    # enforce verification through require_verified_courier.
+    # Pending couriers can sign in to access onboarding and profile state.
+    # Courier operations require verification through require_verified_courier.
     return entering_user
 
 
