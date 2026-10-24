@@ -27,7 +27,7 @@ def upgrade():
     op.execute(
         "INSERT INTO courier_earning_policies "
         "(id, amount_kobo, currency, active, created_at) "
-        "VALUES (1, 50000, 'NGN', 1, CURRENT_TIMESTAMP)"
+        "VALUES (1, 50000, 'NGN', TRUE, CURRENT_TIMESTAMP)"
     )
 
     op.create_table(
