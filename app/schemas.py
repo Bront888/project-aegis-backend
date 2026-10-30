@@ -55,6 +55,20 @@ class LoginResponse(UserResponse):
     refresh_token: str | None = None
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str
+    code: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class MessageOnly(BaseModel):
+    message: str
+
+
 class RefreshRequest(BaseModel):
     refresh_token: str
 

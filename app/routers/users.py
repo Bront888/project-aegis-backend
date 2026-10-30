@@ -18,6 +18,7 @@ from app.schemas import (
 from app.security import (
     create_access_token,
     create_refresh_token,
+    password_version,
     get_current_active_user,
     require_patient,
     require_courier,
@@ -172,7 +173,11 @@ def login_user(login_data: UserLogin, db: Session = Depends(get_db)):
         access_token=access_token,
         token_type="bearer",
         refresh_token=create_refresh_token(
-            data={"sub": user.email, "role": user.role}
+            data={
+                "sub": user.email,
+                "role": user.role,
+                "pv": password_version(user),
+            }
         ),
     )
 

@@ -1,3 +1,4 @@
+import hashlib
 from datetime import datetime, timedelta, UTC
 from typing import Optional
 
@@ -42,8 +43,17 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
+def password_version(user: User) -> str:
+    """Short fingerprint of the current password hash.
+
+    Embedded in refresh tokens so changing/resetting the password invalidates
+    every refresh token issued before it.
+    """
+    return hashlib.sha256(user.hashed_password.encode()).hexdigest()[:16]
+
+
 def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    to_encode = {"sub": data["sub"], "role": data["role"]}
+    to_encode = {"sub": data["sub"], "role": data["role"], "pv": data["pv"]}
     if expires_delta is None:
         expires_delta = timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
 

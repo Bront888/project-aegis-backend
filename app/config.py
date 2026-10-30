@@ -79,3 +79,12 @@ MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(5 * 1024 * 1024)))
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
 SUPABASE_BUCKET = os.getenv("SUPABASE_BUCKET", "osbront-documents")
+
+
+# Email. "disabled" (default) sends nothing and never logs secrets;
+# "console" logs the message INCLUDING reset codes (development only);
+# "resend" sends through Resend (needs a verified sending domain).
+EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "disabled")
+EMAIL_FROM = os.getenv("EMAIL_FROM", "OSBRONT <no-reply@localhost>")
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+PASSWORD_RESET_CODE_MINUTES = int(os.getenv("PASSWORD_RESET_CODE_MINUTES", "15"))

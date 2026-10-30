@@ -246,3 +246,19 @@ class CourierLedgerEntry(Base):
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
     )
+
+
+class PasswordResetCode(Base):
+    __tablename__ = "password_reset_codes"
+
+    id = mapped_column(Integer, primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    code_hash = mapped_column(String, nullable=False)
+    expires_at = mapped_column(DateTime, nullable=False)
+    attempts = mapped_column(Integer, nullable=False, default=0)
+    used_at = mapped_column(DateTime, nullable=True)
+    created_at = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )

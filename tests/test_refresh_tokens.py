@@ -55,7 +55,7 @@ def test_refresh_token_cannot_call_the_api(client, db):
 def test_expired_refresh_token_rejected(client, db):
     _user(db)
     expired = create_refresh_token(
-        {"sub": "ada@example.com", "role": "patient"}, expires_delta=timedelta(seconds=-1)
+        {"sub": "ada@example.com", "role": "patient", "pv": "x"}, expires_delta=timedelta(seconds=-1)
     )
     response = client.post("/auth/refresh", json={"refresh_token": expired})
     assert response.status_code == 401
