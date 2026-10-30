@@ -14,6 +14,10 @@ ACCESS_TOKEN_EXPIRE_MINUTES = int(
     os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
 )
 
+REFRESH_TOKEN_EXPIRE_DAYS = int(
+    os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "14")
+)
+
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
@@ -51,3 +55,16 @@ PAYSTACK_SECRET_KEY = os.getenv(
     "PAYSTACK_SECRET_KEY",
     ""
 )
+
+
+# Comma-separated list of browser origins allowed to call the API
+# (website, local dev). Example:
+# CORS_ALLOW_ORIGINS=https://osbront.com,https://www.osbront.com,http://localhost:3000
+CORS_ALLOW_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ALLOW_ORIGINS",
+        "http://localhost:3000,http://localhost:5173",
+    ).split(",")
+    if origin.strip()
+]

@@ -48,6 +48,17 @@ class Token(BaseModel):
 class LoginResponse(UserResponse):
     access_token: str
     token_type: str
+    refresh_token: str | None = None
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+class RefreshResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
 
 
 class MedicineOrder(BaseModel):
@@ -62,6 +73,8 @@ class OrderResponse(BaseModel):
     quantity: int
     status: str
     prescription_required: bool = False
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

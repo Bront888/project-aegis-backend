@@ -1,10 +1,14 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.config import CORS_ALLOW_ORIGINS
 
 from app.payments import webhooks
 from app.routers.admin_orders import router as admin_orders_router
 from app.routers.admin_payments import router as admin_payments_router
 from app.routers.admin_pharmacies import router as admin_pharmacies_router
 from app.routers.admin_verifications import router as admin_verifications_router
+from app.routers.auth import router as auth_router
 from app.routers.care import router as care_router
 from app.routers.courier_finance import router as courier_finance_router
 from app.routers.orders import router as orders_router
@@ -15,7 +19,16 @@ from app.routers.users import router as users_router
 
 app = FastAPI()
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ALLOW_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+)
+
 app.include_router(users_router)
+app.include_router(auth_router)
 app.include_router(orders_router)
 app.include_router(pharmacies_router)
 app.include_router(prescriptions_router)

@@ -60,7 +60,9 @@ def authenticate_user(db: Session, login_data: UserLogin):
         entering_user.hashed_password,
     ):
         return None
-    if entering_user.role != login_data.role:
+    # role is optional (the database is authoritative); when a client does
+    # send one, it must match the account's actual role.
+    if login_data.role is not None and entering_user.role != login_data.role:
         return None
     if entering_user.role == "pharmacist":
         profile = (

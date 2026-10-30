@@ -17,9 +17,17 @@ class Order(Base):
     medicine_name = mapped_column(String, nullable=False)
     quantity = mapped_column(Integer, nullable=False)
     prescription_required = mapped_column(Boolean, nullable=False, default=False)
-    # created_at = mapped_column(datetime, nullable=False, default=datetime.utcnow)
-    # updated_at = mapped_column(datetime, nullable=True, onupdate=datetime.utcnow)
-    # deleted_at = mapped_column(datetime, nullable=True, ondelete=datetime.utcnow)
+    created_at = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    updated_at = mapped_column(
+        DateTime,
+        nullable=True,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
     internal_notes = mapped_column(String, nullable=True)
     status = mapped_column(String, nullable=False, default="pending")
 
