@@ -68,3 +68,14 @@ CORS_ALLOW_ORIGINS = [
     ).split(",")
     if origin.strip()
 ]
+
+
+# File uploads (sign-up documents, profile pictures).
+# "local" writes to UPLOAD_DIR (development/tests only: container disks are
+# wiped on redeploy). "supabase" uses a PRIVATE Supabase Storage bucket.
+STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "local")
+UPLOAD_DIR = os.getenv("UPLOAD_DIR", "./uploads")
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(5 * 1024 * 1024)))
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
+SUPABASE_BUCKET = os.getenv("SUPABASE_BUCKET", "osbront-documents")

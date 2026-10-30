@@ -232,6 +232,32 @@ def get_prescription_audit(
     return "forbidden"
 
 
+def get_verification_state(db: Session, user: User):
+    """(status, rejection_reason) for pharmacists/couriers, else None."""
+    if user.role == "pharmacist":
+        profile = db.query(PharmacistProfile).filter(PharmacistProfile.user_id == user.id).first()
+    elif user.role == "courier":
+        profile = db.query(CourierProfile).filter(CourierProfile.user_id == user.id).first()
+    else:
+        return None
+    if profile is None:
+        return None
+
+    reason = None
+    if profile.verification_status == "rejected":
+        latest = (
+            db.query(ProfessionalVerificationAudit)
+            .filter(
+                ProfessionalVerificationAudit.professional_user_id == user.id,
+                ProfessionalVerificationAudit.new_status == "rejected",
+            )
+            .order_by(ProfessionalVerificationAudit.id.desc())
+            .first()
+        )
+        reason = latest.rejection_reason if latest else None
+    return profile.verification_status, reason
+
+
 def get_user_profile(db: Session, current_user: User):
     return db.query(User).filter(User.id == current_user.id).first()
 

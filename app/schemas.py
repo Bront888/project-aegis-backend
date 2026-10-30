@@ -36,6 +36,10 @@ class UserResponse(BaseModel):
     date_of_birth: date | None = None
     residential_address: str | None = None
     profile_picture: str | None = None
+    # Only set for pharmacists/couriers on GET /users/me:
+    # "pending" | "verified" | "rejected"
+    verification_status: str | None = None
+    rejection_reason: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

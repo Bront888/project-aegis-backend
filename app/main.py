@@ -15,6 +15,7 @@ from app.routers.orders import router as orders_router
 from app.routers.payments import router as payments_router
 from app.routers.pharmacies import router as pharmacies_router
 from app.routers.prescriptions import router as prescriptions_router
+from app.routers.uploads import router as uploads_router
 from app.routers.users import router as users_router
 
 app = FastAPI()
@@ -29,6 +30,7 @@ app.add_middleware(
 
 app.include_router(users_router)
 app.include_router(auth_router)
+app.include_router(uploads_router)
 app.include_router(orders_router)
 app.include_router(pharmacies_router)
 app.include_router(prescriptions_router)

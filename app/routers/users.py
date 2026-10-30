@@ -32,7 +32,12 @@ def get_profile(
     current_user=Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
-    return crud.get_user_profile(db=db, current_user=current_user)
+    user = crud.get_user_profile(db=db, current_user=current_user)
+    response = UserResponse.model_validate(user)
+    status_info = crud.get_verification_state(db=db, user=user)
+    if status_info is not None:
+        response.verification_status, response.rejection_reason = status_info
+    return response
 
 
 @router.get("/me/courier-profile", response_model=CourierProfileResponse)
