@@ -11,7 +11,7 @@ from app.schemas import (
     OrderTransition,
 )
 from app import payment_crud
-from app.security import get_current_active_user, require_admin, require_patient
+from app.security import get_verified_active_user, require_admin, require_patient
 from app.models import Payment, User
 from app.payments.providers.base import PaymentProviderError
 from app.payments.providers.paystack import PaystackProvider
@@ -31,7 +31,7 @@ def create_payment(
     order_id: int,
     payment: PaymentCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_verified_active_user),
 ):
     try:
         amount_kobo = naira_to_kobo(payment.amount)
@@ -116,7 +116,7 @@ def initialize_payment(
 def confirm_payment(
     confirmation: PaymentConfirmation,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_verified_active_user),
 ):
     try:
         result = payment_crud.confirm_payment(
@@ -152,7 +152,7 @@ def confirm_payment(
 def get_payment(
     order_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_verified_active_user),
 ):
     result = payment_crud.get_payment_for_order(
         db=db,

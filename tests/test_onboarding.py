@@ -547,7 +547,7 @@ def test_register_courier_with_duplicate_driver_license(client):
     )
 
 
-def test_pending_pharmacist_cannot_login_as_pharmacist(client, db):
+def test_pending_pharmacist_can_login_to_see_application_status(client, db):
     pharmacy = Pharmacy(
         name="Verification Pharmacy",
         city="Lagos",
@@ -592,8 +592,14 @@ def test_pending_pharmacist_cannot_login_as_pharmacist(client, db):
         },
     )
 
-    assert login.status_code == 401
-    assert login.json()["detail"] == "Invalid email or password"
+    assert login.status_code == 200
+    assert login.json()["role"] == "pharmacist"
+
+    me = client.get(
+        "/users/me",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+    )
+    assert me.json()["verification_status"] == "pending"
 
 
 def test_verified_pharmacist_can_login_as_pharmacist(client, db):

@@ -112,6 +112,33 @@ def get_current_active_user(current_user: User = Depends(get_current_user)) -> U
     return current_user
 
 
+def get_verified_active_user(
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> User:
+    """Authenticated user who may touch operational data.
+
+    Pharmacists and couriers may sign in while their application is pending
+    or rejected (so they can see their status), but they must not read or act
+    on orders and prescriptions until an admin has verified them.
+    """
+    profile_model = {"pharmacist": PharmacistProfile, "courier": CourierProfile}.get(
+        current_user.role
+    )
+    if profile_model is not None:
+        profile = (
+            db.query(profile_model)
+            .filter(profile_model.user_id == current_user.id)
+            .first()
+        )
+        if profile is None or profile.verification_status != "verified":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Professional verification required",
+            )
+    return current_user
+
+
 def require_role(*allowed_roles: str):
     def role_checker(
             current_user: User = Depends(get_current_active_user)
@@ -123,6 +150,17 @@ def require_role(*allowed_roles: str):
             )
         return current_user
     return role_checker
+
+
+def require_role_verified(*allowed_roles: str):
+    def checker(current_user: User = Depends(get_verified_active_user)):
+        if current_user.role not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient permissions",
+            )
+        return current_user
+    return checker
 
 
 def require_patient(

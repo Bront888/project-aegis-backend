@@ -64,16 +64,10 @@ def authenticate_user(db: Session, login_data: UserLogin):
     # send one, it must match the account's actual role.
     if login_data.role is not None and entering_user.role != login_data.role:
         return None
-    if entering_user.role == "pharmacist":
-        profile = (
-            db.query(PharmacistProfile)
-            .filter(PharmacistProfile.user_id == entering_user.id)
-            .first()
-        )
-        if profile is None or profile.verification_status != "verified":
-            return None
-    # Pending couriers can sign in to access onboarding and profile state.
-    # Courier operations require verification through require_verified_courier.
+    # Pending/rejected pharmacists and couriers can sign in so they can see
+    # their application status. Operational access (orders, prescriptions,
+    # payments, deliveries) is enforced per-endpoint through
+    # get_verified_active_user / require_verified_*.
     return entering_user
 
 

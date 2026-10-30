@@ -9,6 +9,7 @@ from app.security import (
     require_patient,
     require_verified_pharmacist,
     require_role,
+    require_role_verified,
 )
 
 router = APIRouter()
@@ -65,7 +66,7 @@ def get_order_prescription(
 def get_prescription_for_order(
     order_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("patient", "pharmacist", "admin")),
+    current_user: User = Depends(require_role_verified("patient", "pharmacist", "admin")),
 ):
     result = crud.get_prescription_for_order(
         db=db,
@@ -116,7 +117,7 @@ def review_prescription(
 def get_prescription_audit(
     prescription_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("patient", "pharmacist", "admin")),
+    current_user: User = Depends(require_role_verified("patient", "pharmacist", "admin")),
 ):
     result = crud.get_prescription_audit(
         db=db,

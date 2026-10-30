@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_db
 from app.schemas import MedicineOrder, OrderResponse, OrderTransition, MessageResponse
 from app import crud
-from app.security import get_current_active_user, require_verified_pharmacist, require_verified_courier
+from app.security import get_verified_active_user, require_verified_pharmacist, require_verified_courier
 from app.models import User
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -12,7 +12,7 @@ router = APIRouter(prefix="/orders", tags=["orders"])
 def create_order(
     order: MedicineOrder,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_verified_active_user),
 ):
     created_order = crud.create_order(db=db, order=order, current_user=current_user)
 
@@ -25,7 +25,7 @@ def create_order(
 @router.get("", response_model=list[OrderResponse])
 def get_orders(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_verified_active_user),
 ):
     return crud.get_orders(db, current_user)
 
@@ -42,7 +42,7 @@ def get_courier_delivery_history(
 def get_order(
     order_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_verified_active_user),
 ):
     order = crud.get_order(db, order_id, current_user)
     if order is None:
@@ -55,7 +55,7 @@ def update_order(
     order_id: int,
     order: MedicineOrder,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_verified_active_user),
 ):
     order_to_update = crud.update_order(db, order_id, order, current_user)
 
@@ -75,7 +75,7 @@ def update_order(
 def delete_order(
     order_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_verified_active_user),
 ):
     order_to_delete = crud.delete_order(db, order_id, current_user)
     if order_to_delete is None:
@@ -88,7 +88,7 @@ def transition_order(
     order_id: int,
     transition: OrderTransition,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_verified_active_user),
 ):
     result = crud.transition_order(
         db,
