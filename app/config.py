@@ -88,3 +88,7 @@ EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "disabled")
 EMAIL_FROM = os.getenv("EMAIL_FROM", "OSBRONT <no-reply@localhost>")
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 PASSWORD_RESET_CODE_MINUTES = int(os.getenv("PASSWORD_RESET_CODE_MINUTES", "15"))
+
+
+# Dashboard day buckets use a fixed UTC offset (Nigeria: UTC+1, no DST).
+STATS_UTC_OFFSET_HOURS = int(os.getenv("STATS_UTC_OFFSET_HOURS", "1"))
