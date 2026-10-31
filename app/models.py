@@ -1,4 +1,13 @@
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Boolean
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, mapped_column
 from datetime import date, datetime, timezone
 
@@ -261,4 +270,65 @@ class PasswordResetCode(Base):
         DateTime,
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
+    )
+
+
+class Medicine(Base):
+    """Master catalog entry, managed by admins only."""
+
+    __tablename__ = "medicines"
+    __table_args__ = (
+        UniqueConstraint("name", "strength", "dosage_form", name="uq_medicine_identity"),
+    )
+
+    id = mapped_column(Integer, primary_key=True)
+    name = mapped_column(String, nullable=False, index=True)
+    generic_name = mapped_column(String, nullable=True)
+    category = mapped_column(String, nullable=False, default="General")
+    strength = mapped_column(String, nullable=False, default="")
+    dosage_form = mapped_column(String, nullable=False, default="")
+    description = mapped_column(String, nullable=True)
+    # Fail-safe: prescription required unless an admin explicitly says otherwise.
+    requires_prescription = mapped_column(Boolean, nullable=False, default=True)
+    is_active = mapped_column(Boolean, nullable=False, default=True)
+    created_at = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class PharmacyInventory(Base):
+    __tablename__ = "pharmacy_inventory"
+    __table_args__ = (
+        UniqueConstraint("pharmacy_id", "medicine_id", name="uq_inventory_pharmacy_medicine"),
+        CheckConstraint("price_kobo > 0", name="ck_inventory_price_positive"),
+        CheckConstraint("stock_quantity >= 0", name="ck_inventory_stock_non_negative"),
+    )
+
+    id = mapped_column(Integer, primary_key=True)
+    pharmacy_id = mapped_column(ForeignKey("pharmacies.id"), nullable=False, index=True)
+    medicine_id = mapped_column(ForeignKey("medicines.id"), nullable=False, index=True)
+    price_kobo = mapped_column(Integer, nullable=False)
+    stock_quantity = mapped_column(Integer, nullable=False, default=0)
+    is_available = mapped_column(Boolean, nullable=False, default=True)
+    updated_at = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class MedicineAudit(Base):
+    """Who changed a safety-relevant medicine field, and when."""
+
+    __tablename__ = "medicine_audits"
+
+    id = mapped_column(Integer, primary_key=True)
+    medicine_id = mapped_column(ForeignKey("medicines.id"), nullable=False, index=True)
+    changed_by = mapped_column(ForeignKey("users.id"), nullable=False)
+    field = mapped_column(String, nullable=False)
+    old_value = mapped_column(String, nullable=True)
+    new_value = mapped_column(String, nullable=True)
+    created_at = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
     )

@@ -9,8 +9,11 @@ from app.routers.admin_payments import router as admin_payments_router
 from app.routers.admin_pharmacies import router as admin_pharmacies_router
 from app.routers.admin_verifications import router as admin_verifications_router
 from app.routers.auth import router as auth_router
+from app.routers.admin_medicines import router as admin_medicines_router
 from app.routers.care import router as care_router
 from app.routers.courier_finance import router as courier_finance_router
+from app.routers.catalog import router as catalog_router
+from app.routers.inventory import router as inventory_router
 from app.routers.orders import router as orders_router
 from app.routers.payments import router as payments_router
 from app.routers.pharmacies import router as pharmacies_router
@@ -33,6 +36,9 @@ app.include_router(users_router)
 app.include_router(auth_router)
 app.include_router(uploads_router)
 app.include_router(stats_router)
+app.include_router(catalog_router)
+app.include_router(inventory_router)
+app.include_router(admin_medicines_router)
 app.include_router(orders_router)
 app.include_router(pharmacies_router)
 app.include_router(prescriptions_router)
