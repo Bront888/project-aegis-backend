@@ -1,9 +1,17 @@
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.orm import Session
 from app.dependencies import get_db
-from app.schemas import MedicineOrder, OrderResponse, OrderTransition, MessageResponse
+from app.schemas import (
+    CheckoutRequest,
+    MedicineOrder,
+    OrderResponse,
+    OrderTransition,
+    MessageResponse,
+)
 from app import crud
-from app.security import get_verified_active_user, require_verified_pharmacist, require_verified_courier
+from app.checkout import CheckoutError, create_checkout
+from app.order_view import serialize_order, serialize_orders
+from app.security import get_verified_active_user, require_patient as require_verified_patient, require_verified_pharmacist, require_verified_courier
 from app.models import User
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -19,7 +27,36 @@ def create_order(
     if created_order is None:
         raise HTTPException(status_code=404, detail="Pharmacy not found")
     
-    return created_order
+    return serialize_order(db, created_order, current_user)
+
+
+_CHECKOUT_STATUS = {
+    "pharmacy_not_found": 404,
+    "item_not_sold": 400,
+    "insufficient_stock": 409,
+    "bad_cart": 422,
+    "below_minimum": 422,
+    "too_many_open_orders": 429,
+}
+
+
+@router.post("/checkout", response_model=OrderResponse, status_code=201)
+def checkout(
+    payload: CheckoutRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_patient),
+):
+    try:
+        order = create_checkout(
+            db,
+            current_user,
+            payload.pharmacy_id,
+            payload.delivery_address,
+            payload.items,
+        )
+    except CheckoutError as exc:
+        raise HTTPException(status_code=_CHECKOUT_STATUS.get(exc.code, 400), detail=exc.detail)
+    return serialize_order(db, order, current_user)
 
 
 @router.get("", response_model=list[OrderResponse])
@@ -27,7 +64,7 @@ def get_orders(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_verified_active_user),
 ):
-    return crud.get_orders(db, current_user)
+    return serialize_orders(db, crud.get_orders(db, current_user), current_user)
 
 
 @router.get("/history", response_model=list[OrderResponse])
@@ -35,7 +72,7 @@ def get_courier_delivery_history(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_verified_courier),
 ):
-    return crud.get_courier_delivery_history(db, current_user)
+    return serialize_orders(db, crud.get_courier_delivery_history(db, current_user), current_user)
 
 
 @router.get("/{order_id}", response_model=OrderResponse)
@@ -47,7 +84,7 @@ def get_order(
     order = crud.get_order(db, order_id, current_user)
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    return order
+    return serialize_order(db, order, current_user)
 
 
 @router.put("/{order_id}", response_model=OrderResponse)
@@ -68,7 +105,7 @@ def update_order(
             detail="Order cannot be updated after processing has started",
         )
 
-    return order_to_update
+    return serialize_order(db, order_to_update, current_user)
 
 
 @router.delete("/{order_id}", response_model=MessageResponse)
@@ -80,6 +117,11 @@ def delete_order(
     order_to_delete = crud.delete_order(db, order_id, current_user)
     if order_to_delete is None:
         raise HTTPException(status_code=404, detail="Order not found")
+    if order_to_delete == "order_locked":
+        raise HTTPException(
+            status_code=409,
+            detail="Checkout orders cannot be deleted; cancel the order instead",
+        )
     return MessageResponse(message="Order deleted successfully")
 
 
@@ -106,13 +148,19 @@ def transition_order(
             detail="Approved prescription is required before order processing",
         )
 
+    if result == "paid_order_locked":
+        raise HTTPException(
+            status_code=409,
+            detail="A paid order cannot be cancelled here; contact support",
+        )
+
     if result == "invalid_transition":
         raise HTTPException(
             status_code=400,
             detail="Invalid order status transition",
         )
 
-    return result
+    return serialize_order(db, result, current_user)
 
 
 @router.post("/{order_id}/review", response_model=OrderResponse)
@@ -147,13 +195,16 @@ def review_order(
             detail="Approved prescription is required before order processing",
         )
 
+    if result == "payment_required":
+        raise HTTPException(status_code=409, detail="Payment required")
+
     if result == "invalid_transition":
         raise HTTPException(
             status_code=400,
             detail="Invalid order status transition",
         )
 
-    return result
+    return serialize_order(db, result, current_user)
 
 
 @router.post("/{order_id}/ready", response_model=OrderResponse)
@@ -186,7 +237,7 @@ def mark_order_ready(
             detail="Invalid order status transition",
         )
 
-    return result
+    return serialize_order(db, result, current_user)
 
 @router.post("/{order_id}/accept", response_model=OrderResponse)
 def assign_courier(
@@ -218,7 +269,7 @@ def assign_courier(
             detail="Order already has a courier",
         )
 
-    return result
+    return serialize_order(db, result, current_user)
 
 @router.post(
     "/{order_id}/start-delivery",
@@ -253,7 +304,7 @@ def start_delivery(
             detail="Invalid order status transition",
         )
 
-    return result
+    return serialize_order(db, result, current_user)
 
 
 @router.post(
@@ -289,4 +340,4 @@ def complete_delivery(
             detail="Invalid order status transition",
         )
 
-    return result
+    return serialize_order(db, result, current_user)

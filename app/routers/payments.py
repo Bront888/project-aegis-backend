@@ -21,6 +21,13 @@ from app.money import naira_to_kobo
 
 router = APIRouter()
 
+_PAYMENT_GATE_ERRORS = {
+    "prescription_review_required": (409, "Prescription review required"),
+    "order_not_payable": (409, "This order can no longer be paid"),
+    "unpriced_order": (409, "This order has no price and cannot be paid"),
+    "amount_mismatch": (400, "Payment amount does not match the order total"),
+}
+
 
 @router.post(
     "/payments/orders/{order_id}",
@@ -33,10 +40,12 @@ def create_payment(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_verified_active_user),
 ):
-    try:
-        amount_kobo = naira_to_kobo(payment.amount)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    amount_kobo = None
+    if payment.amount is not None:
+        try:
+            amount_kobo = naira_to_kobo(payment.amount)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     result = payment_crud.create_payment_for_order(
         db=db,
@@ -48,6 +57,9 @@ def create_payment(
 
     if result is None:
         raise HTTPException(status_code=404, detail="Order not found")
+    if result in _PAYMENT_GATE_ERRORS:
+        status_code, detail = _PAYMENT_GATE_ERRORS[result]
+        raise HTTPException(status_code=status_code, detail=detail)
     if result == "invalid_amount":
         raise HTTPException(status_code=400, detail="Payment amount must be greater than zero")
     if result == "payment_exists":
@@ -84,6 +96,9 @@ def initialize_payment(
         raise HTTPException(status_code=404, detail="Order not found")
     if result == "payment_not_found":
         raise HTTPException(status_code=404, detail="Payment not found")
+    if result in _PAYMENT_GATE_ERRORS:
+        status_code, detail = _PAYMENT_GATE_ERRORS[result]
+        raise HTTPException(status_code=status_code, detail=detail)
 
     payment, provider_result = result if isinstance(result, tuple) else (result, None)
 

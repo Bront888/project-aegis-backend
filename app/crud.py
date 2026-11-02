@@ -31,6 +31,7 @@ from app.models import (
 )
 from app.security import hash_password, verify_password
 from app.order_state import is_valid_transition
+from app.checkout import has_successful_payment, reject_and_release
 from app.verification import is_valid_verification_transition
 
 
@@ -192,6 +193,12 @@ def review_prescription(
             notes=review_data.review_notes,
         )
     )
+    if prescription.status == "rejected":
+        # Catalog orders are approve-then-pay: a rejected prescription ends
+        # the order and returns its stock. Nothing was paid, so no refund.
+        order = db.query(Order).filter(Order.id == prescription.order_id).first()
+        if order is not None and order.total_kobo is not None and order.status == "pending":
+            reject_and_release(db, order, "Prescription rejected")
     db.commit()
     db.refresh(prescription)
     return prescription
@@ -598,6 +605,17 @@ def transition_order(db: Session, order_id: int, target_status: str, current_use
         return None
     if not is_valid_transition(order.status, target_status):
         return "invalid_transition"
+    if order.total_kobo is not None:
+        # Catalog orders: a patient may only cancel, and only before paying.
+        # Moving to processing is the pharmacist's decision.
+        if target_status != "rejected":
+            return "invalid_transition"
+        if has_successful_payment(db, order.id):
+            return "paid_order_locked"
+        reject_and_release(db, order, "Cancelled by patient")
+        db.commit()
+        db.refresh(order)
+        return order
     if (
         target_status == "processing"
         and order.prescription_required
@@ -676,7 +694,7 @@ def update_order(db: Session, order_id: int, order: MedicineOrder, current_user:
     ).first()
     if order_to_update is None:
         return None
-    if order_to_update.status != "pending":
+    if order_to_update.status != "pending" or order_to_update.total_kobo is not None:
         return "order_locked"
     order_to_update.medicine_name = order.medicine_name
     order_to_update.quantity = order.quantity
@@ -692,6 +710,8 @@ def delete_order(db: Session, order_id: int, current_user: User):
     ).first()
     if order_to_delete is None:
         return None
+    if order_to_delete.total_kobo is not None:
+        return "order_locked"
     db.delete(order_to_delete)
     db.commit()
     return {"message": "Order deleted successfully"}
@@ -720,6 +740,14 @@ def review_order(db: Session, order_id: int, target_status: str, current_user: U
         return "prescription_required"
     if not is_valid_transition(order.status, target_status):
         return "invalid_transition"
+    if order.total_kobo is not None:
+        if target_status == "processing" and not has_successful_payment(db, order.id):
+            return "payment_required"
+        if target_status == "rejected":
+            reject_and_release(db, order)
+            db.commit()
+            db.refresh(order)
+            return order
     order.status = target_status
     db.commit()
     db.refresh(order)

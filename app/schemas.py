@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from datetime import date, datetime
 
 
@@ -85,6 +85,13 @@ class MedicineOrder(BaseModel):
     pharmacy_id: int
 
 
+class OrderItemOut(BaseModel):
+    medicine_id: int
+    medicine_name: str
+    unit_price_kobo: int
+    quantity: int
+
+
 class OrderResponse(BaseModel):
     id: int
     medicine_name: str
@@ -93,6 +100,19 @@ class OrderResponse(BaseModel):
     prescription_required: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+    # Additive fields for catalog (checkout) orders. Which of them are
+    # filled depends on who is asking; see app/order_view.py.
+    delivery_address: str | None = None
+    items: list[OrderItemOut] | None = None
+    subtotal_kobo: int | None = None
+    service_fee_kobo: int | None = None
+    delivery_fee_kobo: int | None = None
+    total_kobo: int | None = None
+    prescription_review: str | None = None
+    payment_allowed: bool | None = None
+    commission_kobo: int | None = None
+    pharmacy_payout_kobo: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -119,6 +139,15 @@ class AdminOrderDetailResponse(BaseModel):
     payment_status: str | None = None
     payment_provider: str | None = None
     payment_provider_reference: str | None = None
+    # Catalog orders (additive)
+    delivery_address: str | None = None
+    subtotal_kobo: int | None = None
+    service_fee_kobo: int | None = None
+    delivery_fee_kobo: int | None = None
+    total_kobo: int | None = None
+    commission_kobo: int | None = None
+    pharmacy_payout_kobo: int | None = None
+    courier_payout_kobo: int | None = None
 
 
 class AdminPaymentLedgerItem(BaseModel):
@@ -364,7 +393,9 @@ class CareUpdateResponse(BaseModel):
 
 
 class PaymentCreate(BaseModel):
-    amount: int
+    # Legacy field, in naira. Ignored for catalog orders (the server uses the
+    # order's total); if sent it must equal that total or the call is refused.
+    amount: int | float | None = None
     idempotency_key: str | None = None
 
 
@@ -438,3 +469,32 @@ class CourierEarningsSummary(BaseModel):
     total_earned_kobo: int
     currency: str
     recent_earnings: list[CourierEarningResponse]
+
+
+class CheckoutItem(BaseModel):
+    medicine_id: int = Field(ge=1)
+    quantity: int = Field(ge=1, le=1000)
+
+
+class CheckoutRequest(BaseModel):
+    pharmacy_id: int = Field(ge=1)
+    delivery_address: str = Field(min_length=10, max_length=300)
+    items: list[CheckoutItem] = Field(min_length=1, max_length=200)
+
+    @field_validator("delivery_address")
+    @classmethod
+    def _clean_address(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if len(value) < 10:
+            raise ValueError("delivery_address is too short")
+        if any(ord(ch) < 32 for ch in value):
+            raise ValueError("delivery_address contains control characters")
+        return value
+
+    @field_validator("items")
+    @classmethod
+    def _unique_items(cls, items):
+        ids = [i.medicine_id for i in items]
+        if len(ids) != len(set(ids)):
+            raise ValueError("each medicine may appear once; combine quantities")
+        return items

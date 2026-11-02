@@ -40,6 +40,40 @@ class Order(Base):
     internal_notes = mapped_column(String, nullable=True)
     status = mapped_column(String, nullable=False, default="pending")
 
+    # Catalog (checkout) orders only. All amounts are integer kobo and are
+    # frozen at checkout: later config changes never alter them. NULL
+    # total_kobo marks a legacy free-text order (no server price).
+    delivery_address = mapped_column(String, nullable=True)
+    subtotal_kobo = mapped_column(Integer, nullable=True)
+    service_fee_kobo = mapped_column(Integer, nullable=True)
+    delivery_fee_kobo = mapped_column(Integer, nullable=True)
+    total_kobo = mapped_column(Integer, nullable=True)
+    commission_bps = mapped_column(Integer, nullable=True)
+    commission_kobo = mapped_column(Integer, nullable=True)
+    pharmacy_payout_kobo = mapped_column(Integer, nullable=True)
+    courier_payout_kobo = mapped_column(Integer, nullable=True)
+    # True while this order's items are still reserved out of stock.
+    stock_reserved = mapped_column(Boolean, nullable=False, default=False)
+
+
+class OrderItem(Base):
+    """One purchased line. Name and unit price are copied at purchase time."""
+
+    __tablename__ = "order_items"
+    __table_args__ = (
+        UniqueConstraint("order_id", "medicine_id", name="uq_order_item_medicine"),
+        CheckConstraint("quantity > 0", name="ck_order_item_quantity_positive"),
+        CheckConstraint("unit_price_kobo > 0", name="ck_order_item_price_positive"),
+    )
+
+    id = mapped_column(Integer, primary_key=True)
+    order_id = mapped_column(ForeignKey("orders.id"), nullable=False, index=True)
+    medicine_id = mapped_column(ForeignKey("medicines.id"), nullable=False)
+    medicine_name = mapped_column(String, nullable=False)
+    requires_prescription = mapped_column(Boolean, nullable=False, default=True)
+    unit_price_kobo = mapped_column(Integer, nullable=False)
+    quantity = mapped_column(Integer, nullable=False)
+
 
 class Pharmacy(Base):
     __tablename__ = "pharmacies"
@@ -47,6 +81,8 @@ class Pharmacy(Base):
     id = mapped_column(Integer, primary_key=True)
     name = mapped_column(String, nullable=False)
     city = mapped_column(String, nullable=False)
+    # NULL means "use COMMISSION_DEFAULT_BPS".
+    commission_rate_bps = mapped_column(Integer, nullable=True)
 
 
 class User(Base):

@@ -2,7 +2,9 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from app.models import Order, Payment, User
+from app import config
+from app.models import Order, Payment, Prescription, User
+from app.order_view import payment_allowed
 from app.payment_state import is_valid_payment_transition
 from app.payments.confirmation import confirm_payment_by_reference
 from app.payments.providers.base import PaymentIntent, PaymentProvider
@@ -11,10 +13,26 @@ from app.payments.providers.base import PaymentIntent, PaymentProvider
 STALE_PAYMENT_HOURS = 24
 
 
+def _payment_gate(db: Session, order: Order) -> str | None:
+    """Rules that must hold before money may be requested for an order."""
+    if order.total_kobo is None:
+        if not config.ALLOW_LEGACY_UNPRICED_PAYMENTS:
+            return "unpriced_order"
+        return None
+    if order.status != "pending":
+        return "order_not_payable"
+    prescription = (
+        db.query(Prescription).filter(Prescription.order_id == order.id).first()
+    )
+    if not payment_allowed(order, prescription):
+        return "prescription_review_required"
+    return None
+
+
 def create_payment_for_order(
     db: Session,
     order_id: int,
-    amount_kobo: int,
+    amount_kobo: int | None,
     current_user: User,
     idempotency_key: str | None = None,
 ):
@@ -29,6 +47,19 @@ def create_payment_for_order(
 
     if order is None:
         return None
+
+    gate = _payment_gate(db, order)
+    if gate is not None:
+        return gate
+
+    if order.total_kobo is not None:
+        # The server price is the only price. A client amount may be sent
+        # for compatibility but must match exactly.
+        if amount_kobo is not None and amount_kobo != order.total_kobo:
+            return "amount_mismatch"
+        amount_kobo = order.total_kobo
+    elif amount_kobo is None:
+        return "invalid_amount"
 
     if amount_kobo <= 0:
         return "invalid_amount"
@@ -96,6 +127,11 @@ def initialize_payment(
 
     if payment is None:
         return "payment_not_found"
+
+    if payment.provider_reference is None:
+        gate = _payment_gate(db, order)
+        if gate is not None:
+            return gate
 
     if payment.provider_reference is not None:
         return payment

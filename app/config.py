@@ -121,3 +121,38 @@ PASSWORD_RESET_CODE_MINUTES = int(os.getenv("PASSWORD_RESET_CODE_MINUTES", "15")
 
 # Dashboard day buckets use a fixed UTC offset (Nigeria: UTC+1, no DST).
 STATS_UTC_OFFSET_HOURS = int(os.getenv("STATS_UTC_OFFSET_HOURS", "1"))
+
+
+# ---- Checkout money rules (integer kobo; override per environment) ----
+# Frozen on each order at checkout, so changing these never alters an
+# existing order. Values marked "placeholder" await the owner's decision.
+def _int_env(name: str, default: int, minimum: int = 0) -> int:
+    value = int(os.getenv(name, str(default)))
+    if value < minimum:
+        raise RuntimeError(f"{name} must be at least {minimum}")
+    return value
+
+
+SERVICE_FEE_BASE_KOBO = _int_env("SERVICE_FEE_BASE_KOBO", 19_990)
+SERVICE_FEE_STEP_KOBO = _int_env("SERVICE_FEE_STEP_KOBO", 10_000)
+SERVICE_FEE_STEP_SIZE_KOBO = _int_env("SERVICE_FEE_STEP_SIZE_KOBO", 1_000_000, 1)
+MIN_ORDER_SUBTOTAL_KOBO = _int_env("MIN_ORDER_SUBTOTAL_KOBO", 200_000)
+DELIVERY_FEE_KOBO = _int_env("DELIVERY_FEE_KOBO", 60_000)  # placeholder
+COURIER_DELIVERY_SHARE_KOBO = _int_env("COURIER_DELIVERY_SHARE_KOBO", 45_000)  # placeholder
+COMMISSION_DEFAULT_BPS = _int_env("COMMISSION_DEFAULT_BPS", 700)  # placeholder
+if COMMISSION_DEFAULT_BPS > 10_000 or COURIER_DELIVERY_SHARE_KOBO > DELIVERY_FEE_KOBO:
+    raise RuntimeError("Invalid commission or courier share configuration")
+
+# Cart limits and anti-hoarding (stock is reserved at checkout).
+MAX_CART_LINES = _int_env("MAX_CART_LINES", 30, 1)
+MAX_LINE_QUANTITY = _int_env("MAX_LINE_QUANTITY", 20, 1)
+MAX_OPEN_UNPAID_ORDERS = _int_env("MAX_OPEN_UNPAID_ORDERS", 3, 1)
+ORDER_APPROVAL_EXPIRY_MINUTES = _int_env("ORDER_APPROVAL_EXPIRY_MINUTES", 120, 1)  # placeholder
+ORDER_PAYMENT_EXPIRY_MINUTES = _int_env("ORDER_PAYMENT_EXPIRY_MINUTES", 60, 1)  # placeholder
+
+# Until launch, orders created with the old free-text endpoint (no server
+# price) can still be paid with a client-sent amount. Set to "false" at
+# launch: unpriced orders then cannot be paid at all.
+ALLOW_LEGACY_UNPRICED_PAYMENTS = (
+    os.getenv("ALLOW_LEGACY_UNPRICED_PAYMENTS", "true").strip().lower() == "true"
+)

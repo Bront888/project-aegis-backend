@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.checkout import expire_stale_orders
 from app.dependencies import get_db
 from app.models import Order, Payment, Pharmacy, User
 from app.schemas import AdminOrderDetailResponse
@@ -9,7 +10,7 @@ from app.security import require_admin
 router = APIRouter(prefix="/admin/orders", tags=["admin-orders"])
 
 
-@router.get("/{order_id}", response_model=AdminOrderDetailResponse)
+@router.get("/{order_id}", response_model=AdminOrderDetailResponse, response_model_exclude_unset=True)
 def get_admin_order_detail(
     order_id: int,
     db: Session = Depends(get_db),
@@ -29,6 +30,21 @@ def get_admin_order_detail(
         raise HTTPException(status_code=404, detail="Order relationship not found")
 
     payment = db.query(Payment).filter(Payment.order_id == order.id).first()
+
+    # Money and address fields exist only on catalog orders; legacy orders
+    # keep their original response shape exactly.
+    catalog_fields = {}
+    if order.total_kobo is not None:
+        catalog_fields = dict(
+            delivery_address=order.delivery_address,
+            subtotal_kobo=order.subtotal_kobo,
+            service_fee_kobo=order.service_fee_kobo,
+            delivery_fee_kobo=order.delivery_fee_kobo,
+            total_kobo=order.total_kobo,
+            commission_kobo=order.commission_kobo,
+            pharmacy_payout_kobo=order.pharmacy_payout_kobo,
+            courier_payout_kobo=order.courier_payout_kobo,
+        )
 
     return AdminOrderDetailResponse(
         id=order.id,
@@ -50,4 +66,15 @@ def get_admin_order_detail(
         payment_provider_reference=(
             payment.provider_reference if payment is not None else None
         ),
+        **catalog_fields,
     )
+
+
+@router.post("/expire-stale")
+def expire_stale(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Cancel unapproved/unpaid checkout orders past their deadline and
+    return their stock. Also runs automatically at every checkout."""
+    return {"expired": expire_stale_orders(db)}
