@@ -56,6 +56,35 @@ PAYSTACK_SECRET_KEY = os.getenv(
     ""
 )
 
+# Deployment environment. Defaults to "production" so that a missing
+# variable never weakens a safety check. Allowed: production, staging,
+# development, test.
+APP_ENV = os.getenv("APP_ENV", "production").strip().lower()
+
+_ALLOWED_APP_ENVS = {"production", "staging", "development", "test"}
+
+
+def validate_environment(app_env: str, paystack_key: str) -> None:
+    """Refuse unsafe combinations at start-up.
+
+    A live Paystack key (sk_live_...) is only allowed in production, so a
+    staging or local deployment can never move real money. The key itself
+    is never included in the error message.
+    """
+    if app_env not in _ALLOWED_APP_ENVS:
+        raise RuntimeError(
+            "APP_ENV must be one of: "
+            + ", ".join(sorted(_ALLOWED_APP_ENVS))
+        )
+    if app_env != "production" and (paystack_key or "").startswith("sk_live_"):
+        raise RuntimeError(
+            "A live Paystack key is not allowed when APP_ENV is "
+            f"'{app_env}'. Use an sk_test_ key."
+        )
+
+
+validate_environment(APP_ENV, PAYSTACK_SECRET_KEY)
+
 
 # Comma-separated list of browser origins allowed to call the API
 # (website, local dev). Example:
