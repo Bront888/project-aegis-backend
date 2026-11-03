@@ -1,3 +1,8 @@
+import os
+
+# Admin two-step sign-in is covered by its own tests, which switch it on.
+os.environ.setdefault("ADMIN_2FA_REQUIRED", "false")
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine

@@ -368,3 +368,49 @@ class MedicineAudit(Base):
     created_at = mapped_column(
         DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
     )
+
+
+class AdminAuditLog(Base):
+    """Append-only record of admin actions. Never updated or deleted."""
+
+    __tablename__ = "admin_audit_log"
+
+    id = mapped_column(Integer, primary_key=True)
+    created_at = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), index=True
+    )
+    admin_id = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    admin_email = mapped_column(String, nullable=False)
+    action = mapped_column(String, nullable=False, index=True)
+    target_type = mapped_column(String, nullable=True)
+    target_id = mapped_column(Integer, nullable=True)
+    summary = mapped_column(String, nullable=False, default="")
+    details = mapped_column(String, nullable=True)  # small JSON object, redacted
+    ip = mapped_column(String, nullable=True)
+
+
+class AdminTotp(Base):
+    """Authenticator-app enrolment for one admin account."""
+
+    __tablename__ = "admin_totp"
+
+    id = mapped_column(Integer, primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), unique=True, nullable=False)
+    secret_encrypted = mapped_column(String, nullable=False)
+    enabled = mapped_column(Boolean, nullable=False, default=False)
+    last_step = mapped_column(Integer, nullable=False, default=0)  # replay guard
+    failed_attempts = mapped_column(Integer, nullable=False, default=0)
+    locked_until = mapped_column(DateTime, nullable=True)
+    created_at = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    enabled_at = mapped_column(DateTime, nullable=True)
+
+
+class AdminRecoveryCode(Base):
+    __tablename__ = "admin_recovery_codes"
+
+    id = mapped_column(Integer, primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    code_hash = mapped_column(String, nullable=False)
+    used_at = mapped_column(DateTime, nullable=True)

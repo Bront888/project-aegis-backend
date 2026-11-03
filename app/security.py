@@ -14,6 +14,7 @@ from app.config import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
     REFRESH_TOKEN_EXPIRE_DAYS,
 )
+from app import config as app_config
 from app.dependencies import get_db
 from app.models import User, CourierProfile, PharmacistProfile
 
@@ -54,6 +55,8 @@ def password_version(user: User) -> str:
 
 def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     to_encode = {"sub": data["sub"], "role": data["role"], "pv": data["pv"]}
+    if data.get("mfa"):
+        to_encode["mfa"] = True
     if expires_delta is None:
         expires_delta = timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
 
@@ -74,10 +77,7 @@ def decode_access_token(token: str) -> dict:
         ) from exc
 
 
-def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db),
-) -> User:
+def _authenticate(token: str, db: Session, allow_setup: bool) -> User:
     payload = decode_access_token(token)
 
     # Refresh tokens must never authorize API calls. Tokens issued before
@@ -115,6 +115,36 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    # Admin accounts need the second step. This lives here, not in
+    # require_admin, because admins also reach shared endpoints (orders,
+    # payments...) that only check "signed in".
+    if user.role == "admin" and app_config.ADMIN_2FA_REQUIRED:
+        has_second_step = payload.get("mfa") is True
+        setup_only = allow_setup and payload.get("mfa_setup") is True
+        if not (has_second_step or setup_only):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Two-step sign-in required",
+            )
+
+    return user
+
+
+def get_current_user(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    return _authenticate(token, db, allow_setup=False)
+
+
+def get_current_admin_for_2fa(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    """Admin with a full token OR a setup-only token (2FA endpoints only)."""
+    user = _authenticate(token, db, allow_setup=True)
+    if user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
     return user
 
 

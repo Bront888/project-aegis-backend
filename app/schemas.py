@@ -50,9 +50,51 @@ class Token(BaseModel):
 
 
 class LoginResponse(UserResponse):
-    access_token: str
-    token_type: str
+    # Always present for non-admin accounts. For an admin who still owes the
+    # second step they are absent and one of the flags below is set.
+    access_token: str | None = None
+    token_type: str | None = None
     refresh_token: str | None = None
+    requires_2fa: bool | None = None
+    challenge_token: str | None = None
+    expires_in: int | None = None
+    mfa_setup_required: bool | None = None
+
+
+class TwoFactorVerify(BaseModel):
+    challenge_token: str = Field(min_length=10, max_length=2000)
+    code: str = Field(min_length=6, max_length=20)
+
+
+class TwoFactorCode(BaseModel):
+    code: str = Field(min_length=6, max_length=20)
+
+
+class TwoFactorPasswordCode(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    code: str = Field(min_length=6, max_length=20)
+
+
+class TwoFactorSetupResponse(BaseModel):
+    secret: str
+    otpauth_uri: str
+    issuer: str
+
+
+class TwoFactorEnableResponse(BaseModel):
+    recovery_codes: list[str]
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+
+
+class TwoFactorStatus(BaseModel):
+    enabled: bool
+    recovery_codes_remaining: int
+
+
+class RecoveryCodesResponse(BaseModel):
+    recovery_codes: list[str]
 
 
 class ForgotPasswordRequest(BaseModel):

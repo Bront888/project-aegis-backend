@@ -156,3 +156,17 @@ ORDER_PAYMENT_EXPIRY_MINUTES = _int_env("ORDER_PAYMENT_EXPIRY_MINUTES", 60, 1)  
 ALLOW_LEGACY_UNPRICED_PAYMENTS = (
     os.getenv("ALLOW_LEGACY_UNPRICED_PAYMENTS", "true").strip().lower() == "true"
 )
+
+
+# ---- Admin two-step sign-in (TOTP) ----
+ADMIN_2FA_REQUIRED = os.getenv("ADMIN_2FA_REQUIRED", "true").strip().lower() == "true"
+ADMIN_2FA_CHALLENGE_SECONDS = 300
+ADMIN_2FA_SETUP_TOKEN_MINUTES = 15
+ADMIN_2FA_MAX_FAILURES = 5
+ADMIN_2FA_LOCK_MINUTES = 15
+# Fernet key (urlsafe base64, 32 bytes) protecting TOTP secrets at rest.
+# Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# Required in production; staging/dev derive one from SECRET_KEY.
+TOTP_ENCRYPTION_KEY = os.getenv("TOTP_ENCRYPTION_KEY", "").strip()
+if APP_ENV == "production" and ADMIN_2FA_REQUIRED and not TOTP_ENCRYPTION_KEY:
+    raise RuntimeError("TOTP_ENCRYPTION_KEY must be set in production")

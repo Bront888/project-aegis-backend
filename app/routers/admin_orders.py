@@ -1,6 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.audit import log_admin_action
 from app.checkout import expire_stale_orders
 from app.dependencies import get_db
 from app.models import Order, Payment, Pharmacy, User
@@ -8,6 +12,66 @@ from app.schemas import AdminOrderDetailResponse
 from app.security import require_admin
 
 router = APIRouter(prefix="/admin/orders", tags=["admin-orders"])
+
+
+class AdminOrderRow(BaseModel):
+    id: int
+    status: str
+    created_at: datetime | None
+    pharmacy_id: int
+    pharmacy_name: str
+    patient_id: int
+    patient_name: str
+    courier_id: int | None
+    prescription_required: bool
+    total_kobo: int | None
+    payment_status: str | None
+
+
+class AdminOrderPage(BaseModel):
+    items: list[AdminOrderRow]
+    next_before_id: int | None
+
+
+@router.get("", response_model=AdminOrderPage)
+def list_admin_orders(
+    status: str | None = Query(None, max_length=30),
+    pharmacy_id: int | None = Query(None, ge=1),
+    patient_id: int | None = Query(None, ge=1),
+    limit: int = Query(50, ge=1, le=100),
+    before_id: int | None = Query(None, ge=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Paged order list for the admin console. No address, no medicines."""
+    query = (
+        db.query(Order, Pharmacy, User, Payment)
+        .join(Pharmacy, Pharmacy.id == Order.pharmacy_id)
+        .join(User, User.id == Order.patient_id)
+        .outerjoin(Payment, Payment.order_id == Order.id)
+    )
+    if status:
+        query = query.filter(Order.status == status)
+    if pharmacy_id is not None:
+        query = query.filter(Order.pharmacy_id == pharmacy_id)
+    if patient_id is not None:
+        query = query.filter(Order.patient_id == patient_id)
+    if before_id is not None:
+        query = query.filter(Order.id < before_id)
+    rows = query.order_by(Order.id.desc()).limit(limit + 1).all()
+    page = rows[:limit]
+    return AdminOrderPage(
+        items=[
+            AdminOrderRow(
+                id=o.id, status=o.status, created_at=o.created_at, pharmacy_id=ph.id,
+                pharmacy_name=ph.name, patient_id=pt.id, patient_name=pt.full_name,
+                courier_id=o.courier_id, prescription_required=o.prescription_required,
+                total_kobo=o.total_kobo, payment_status=pay.status if pay is not None else None,
+            )
+            for o, ph, pt, pay in page
+        ],
+        next_before_id=page[-1][0].id if len(rows) > limit else None,
+    )
 
 
 @router.get("/{order_id}", response_model=AdminOrderDetailResponse, response_model_exclude_unset=True)
@@ -72,9 +136,15 @@ def get_admin_order_detail(
 
 @router.post("/expire-stale")
 def expire_stale(
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
     """Cancel unapproved/unpaid checkout orders past their deadline and
     return their stock. Also runs automatically at every checkout."""
-    return {"expired": expire_stale_orders(db)}
+    expired = expire_stale_orders(db)
+    log_admin_action(db, current_user, "orders.expire_stale", target_type="order",
+                     summary=f"Expired {expired} stale orders", details={"expired": expired},
+                     request=request)
+    db.commit()
+    return {"expired": expired}

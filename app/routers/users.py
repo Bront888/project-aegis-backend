@@ -1,9 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
-from app import crud
+from app import config, crud, twofa
+from app.audit import log_admin_action
+from app.models import AdminAuditLog, User
 from app.schemas import (
     UserCreate,
     UserResponse,
@@ -143,16 +147,74 @@ def register_courier(
     return user
 
 
+def _user_fields(user) -> dict:
+    return dict(
+        id=user.id,
+        full_name=user.full_name,
+        email=user.email,
+        phone_number=user.phone_number,
+        role=user.role,
+        date_of_birth=user.date_of_birth,
+        residential_address=user.residential_address,
+        profile_picture=user.profile_picture,
+    )
+
+
+def _record_failed_admin_login(db: Session, login_data: UserLogin, request: Request) -> None:
+    """Audit failed password attempts against admin accounts (capped so an
+    attacker cannot flood the log)."""
+    admin = db.query(User).filter(User.email == login_data.email, User.role == "admin").first()
+    if admin is None:
+        return
+    since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=10)
+    recent = (
+        db.query(AdminAuditLog)
+        .filter(AdminAuditLog.admin_id == admin.id,
+                AdminAuditLog.action == "admin.login.failed",
+                AdminAuditLog.created_at >= since)
+        .count()
+    )
+    if recent < 20:
+        log_admin_action(db, admin, "admin.login.failed", target_type="admin", target_id=admin.id,
+                         summary="Wrong password", request=request)
+        db.commit()
+
+
 @router.post("/login", response_model=LoginResponse)
-def login_user(login_data: UserLogin, db: Session = Depends(get_db)):
+def login_user(
+    login_data: UserLogin,
+    request: Request,
+    db: Session = Depends(get_db),
+):
     user = crud.authenticate_user(db=db, login_data=login_data)
 
     if user is None:
+        _record_failed_admin_login(db, login_data, request)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    if user.role == "admin":
+        # The password alone never yields admin tokens.
+        if twofa.is_enrolled(db, user):
+            return LoginResponse(
+                **_user_fields(user),
+                requires_2fa=True,
+                challenge_token=twofa.make_challenge(user),
+                expires_in=config.ADMIN_2FA_CHALLENGE_SECONDS,
+            )
+        if config.ADMIN_2FA_REQUIRED:
+            return LoginResponse(
+                **_user_fields(user),
+                access_token=twofa.setup_token(user),
+                token_type="bearer",
+                mfa_setup_required=True,
+            )
+        log_admin_action(db, user, "admin.login.success", target_type="admin",
+                         target_id=user.id, summary="Signed in", request=request)
+        db.commit()
 
     access_token = create_access_token(
         data={
@@ -194,6 +256,12 @@ def token(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
+        )
+    if user.role == "admin" and (config.ADMIN_2FA_REQUIRED or twofa.is_enrolled(db, user)):
+        # Form login has no second step; admins must use POST /users/login.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Two-step sign-in required",
         )
 
     access_token = create_access_token(

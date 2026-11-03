@@ -3,7 +3,7 @@
 import csv
 import io
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from pydantic import ValidationError
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -16,6 +16,7 @@ from app.catalog_schemas import (
     MedicineCreate,
     MedicineUpdate,
 )
+from app.audit import log_admin_action
 from app.dependencies import get_db
 from app.models import Medicine, MedicineAudit, User
 from app.routers.catalog import MAX_SEARCH_LENGTH, like_pattern
@@ -65,6 +66,7 @@ def list_admin_medicines(
 @router.post("", response_model=MedicineAdminResponse, status_code=201)
 def create_medicine(
     payload: MedicineCreate,
+    request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
@@ -77,6 +79,12 @@ def create_medicine(
         raise HTTPException(409, "A medicine with this name, strength and form already exists")
     if not medicine.requires_prescription:
         _audit(db, medicine.id, admin, "requires_prescription", None, False)
+    log_admin_action(
+        db, admin, "medicine.create", target_type="medicine", target_id=medicine.id,
+        summary=f"Added {medicine.name}",
+        details={"name": medicine.name, "requires_prescription": medicine.requires_prescription},
+        request=request,
+    )
     db.commit()
     db.refresh(medicine)
     return medicine
@@ -86,6 +94,7 @@ def create_medicine(
 def update_medicine(
     medicine_id: int,
     payload: MedicineUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
@@ -94,6 +103,7 @@ def update_medicine(
         raise HTTPException(404, "Medicine not found")
 
     changes = payload.model_dump(exclude_unset=True)
+    change_log: dict = {}
     for field, value in changes.items():
         if value is None and field in {"name", "category", "strength", "dosage_form",
                                        "requires_prescription", "is_active"}:
@@ -101,7 +111,15 @@ def update_medicine(
         old = getattr(medicine, field)
         if old != value and field in {"requires_prescription", "is_active"}:
             _audit(db, medicine.id, admin, field, old, value)
+        if old != value:
+            change_log[f"old_{field}"] = old
+            change_log[f"new_{field}"] = value
         setattr(medicine, field, value)
+    if change_log:
+        log_admin_action(
+            db, admin, "medicine.update", target_type="medicine", target_id=medicine.id,
+            summary=f"Edited {medicine.name}", details=change_log, request=request,
+        )
     try:
         db.commit()
     except IntegrityError:
@@ -124,6 +142,7 @@ def _parse_bool(raw: str) -> bool:
 
 @router.post("/import", response_model=ImportResult)
 async def import_medicines(
+    request: Request,
     file: UploadFile = File(...),
     dry_run: bool = Form(True),
     db: Session = Depends(get_db),
@@ -196,6 +215,11 @@ async def import_medicines(
             db.flush()
             if not medicine.requires_prescription:
                 _audit(db, medicine.id, admin, "requires_prescription", None, False)
+        log_admin_action(
+            db, admin, "medicine.import", target_type="medicine", target_id=None,
+            summary=f"Imported {len(valid)} medicines", details={"rows": len(valid)},
+            request=request,
+        )
         db.commit()
 
     return ImportResult(

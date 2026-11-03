@@ -4,10 +4,13 @@ from collections import defaultdict, deque
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from app import password_reset
+from app import config, password_reset, twofa
+from app.audit import log_admin_action
 from app.dependencies import get_db
 from app.models import User
 from app.schemas import (
+    LoginResponse,
+    TwoFactorVerify,
     ForgotPasswordRequest,
     MessageOnly,
     RefreshRequest,
@@ -62,6 +65,12 @@ def refresh_session(payload: RefreshRequest, db: Session = Depends(get_db)):
     if claims.get("pv") != password_version(user):
         raise _unauthorized()
 
+    if user.role == "admin" and config.ADMIN_2FA_REQUIRED:
+        # An admin session must have passed the second step to be renewed.
+        if claims.get("mfa") is not True:
+            raise _unauthorized()
+        return RefreshResponse(**{k: v for k, v in twofa.full_tokens(user).items()})
+
     data = {"sub": user.email, "role": user.role, "pv": password_version(user)}
     return RefreshResponse(
         access_token=create_access_token(data=data),
@@ -91,3 +100,34 @@ def reset_password(
     if not password_reset.reset_password(db, payload.email, payload.code, payload.new_password):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid or expired code")
     return MessageOnly(message="Password updated. You can now sign in.")
+
+
+@router.post("/2fa/verify", response_model=LoginResponse)
+def verify_second_step(
+    payload: TwoFactorVerify,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Step two of an admin sign-in: challenge token + app or recovery code."""
+    _throttle(request)
+    user = twofa.user_from_challenge(db, payload.challenge_token)
+    record = twofa.get_record(db, user)
+    if record is None or not record.enabled:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in again")
+
+    kind = twofa.verify_submitted_code(db, user, record, payload.code)
+    if kind is None:
+        log_admin_action(db, user, "admin.login.failed", target_type="admin", target_id=user.id,
+                         summary="Wrong two-step code", request=request)
+        db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid code")
+
+    if kind == "recovery":
+        log_admin_action(db, user, "admin.2fa.recovery_code_used", target_type="admin",
+                         target_id=user.id, summary="Recovery code used", request=request)
+    log_admin_action(db, user, "admin.login.success", target_type="admin", target_id=user.id,
+                     summary="Signed in with two-step code", request=request)
+    db.commit()
+
+    from app.routers.users import _user_fields
+    return LoginResponse(**_user_fields(user), **twofa.full_tokens(user))

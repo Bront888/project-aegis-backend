@@ -5,6 +5,8 @@ from app.config import CORS_ALLOW_ORIGINS
 
 from app.payments import webhooks
 from app.routers.admin_orders import router as admin_orders_router
+from app.routers.admin_audit import router as admin_audit_router
+from app.routers.admin_2fa import router as admin_2fa_router
 from app.routers.admin_payments import router as admin_payments_router
 from app.routers.admin_pharmacies import router as admin_pharmacies_router
 from app.routers.admin_verifications import router as admin_verifications_router
@@ -48,6 +50,8 @@ app.include_router(courier_finance_router)
 app.include_router(admin_verifications_router)
 app.include_router(admin_pharmacies_router)
 app.include_router(admin_orders_router)
+app.include_router(admin_audit_router)
+app.include_router(admin_2fa_router)
 app.include_router(admin_payments_router)
 app.include_router(webhooks.router)
 

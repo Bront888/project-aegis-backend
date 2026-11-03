@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from app.audit import log_admin_action
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
@@ -54,6 +56,7 @@ def get_pharmacy_admin_detail(
 def update_pharmacy(
     pharmacy_id: int,
     pharmacy_data: PharmacyUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
@@ -62,8 +65,16 @@ def update_pharmacy(
     if pharmacy is None:
         raise HTTPException(status_code=404, detail="Pharmacy not found")
 
+    before = {"name": pharmacy.name, "city": pharmacy.city}
     pharmacy.name = pharmacy_data.name
     pharmacy.city = pharmacy_data.city
+    log_admin_action(
+        db, current_user, "pharmacy.update", target_type="pharmacy", target_id=pharmacy.id,
+        summary="Pharmacy details changed",
+        details={"old_name": before["name"], "new_name": pharmacy.name,
+                 "old_city": before["city"], "new_city": pharmacy.city},
+        request=request,
+    )
     db.commit()
     db.refresh(pharmacy)
 

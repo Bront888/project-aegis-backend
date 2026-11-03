@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from app.audit import log_admin_action
 from sqlalchemy.orm import Session
 
 from app import crud
@@ -121,6 +122,7 @@ def get_pharmacist_application(
 @router.post("/pharmacists/{user_id}/approve", response_model=PharmacistVerificationDetail)
 def approve_pharmacist(
     user_id: int,
+    request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
@@ -130,6 +132,10 @@ def approve_pharmacist(
     if result == "invalid_transition":
         raise HTTPException(status_code=409, detail="Pharmacist verification is no longer pending")
     user, profile = result
+    log_admin_action(db, admin, "verification.approve", target_type="pharmacist", target_id=user_id,
+                     summary="Pharmacist application approved",
+                     details={"decision": "verified"}, request=request)
+    db.commit()
     return _pharmacist_detail(user, profile)
 
 
@@ -137,6 +143,7 @@ def approve_pharmacist(
 def reject_pharmacist(
     user_id: int,
     rejection: ProfessionalVerificationReject,
+    request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
@@ -146,6 +153,10 @@ def reject_pharmacist(
     if result == "invalid_transition":
         raise HTTPException(status_code=409, detail="Pharmacist verification is no longer pending")
     user, profile = result
+    log_admin_action(db, admin, "verification.reject", target_type="pharmacist", target_id=user_id,
+                     summary="Pharmacist application rejected",
+                     details={"decision": "rejected", "reason": rejection.rejection_reason}, request=request)
+    db.commit()
     return _pharmacist_detail(user, profile)
 
 
@@ -241,6 +252,7 @@ def get_courier_operations(
 @router.post("/couriers/{user_id}/approve", response_model=CourierVerificationDetail)
 def approve_courier(
     user_id: int,
+    request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
@@ -250,6 +262,10 @@ def approve_courier(
     if result == "invalid_transition":
         raise HTTPException(status_code=409, detail="Courier verification is no longer pending")
     user, profile = result
+    log_admin_action(db, admin, "verification.approve", target_type="courier", target_id=user_id,
+                     summary="Courier application approved",
+                     details={"decision": "verified"}, request=request)
+    db.commit()
     return _courier_detail(user, profile)
 
 
@@ -257,6 +273,7 @@ def approve_courier(
 def reject_courier(
     user_id: int,
     rejection: ProfessionalVerificationReject,
+    request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
@@ -266,6 +283,10 @@ def reject_courier(
     if result == "invalid_transition":
         raise HTTPException(status_code=409, detail="Courier verification is no longer pending")
     user, profile = result
+    log_admin_action(db, admin, "verification.reject", target_type="courier", target_id=user_id,
+                     summary="Courier application rejected",
+                     details={"decision": "rejected", "reason": rejection.rejection_reason}, request=request)
+    db.commit()
     return _courier_detail(user, profile)
 
 
