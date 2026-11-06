@@ -5,7 +5,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
-from app import config, crud, twofa
+from app import config, contracts, crud, twofa
 from app.audit import log_admin_action
 from app.models import AdminAuditLog, User
 from app.schemas import (
@@ -42,6 +42,7 @@ def get_profile(
     status_info = crud.get_verification_state(db=db, user=user)
     if status_info is not None:
         response.verification_status, response.rejection_reason = status_info
+        response.contract_signed = contracts.has_signed_active(db, user)
     return response
 
 

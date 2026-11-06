@@ -2,6 +2,7 @@ import os
 
 # Admin two-step sign-in is covered by its own tests, which switch it on.
 os.environ.setdefault("ADMIN_2FA_REQUIRED", "false")
+os.environ.setdefault("PARTNER_CONTRACT_REQUIRED", "false")
 
 import pytest
 from fastapi.testclient import TestClient

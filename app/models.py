@@ -6,7 +6,11 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Index,
+    Text,
     UniqueConstraint,
+    event,
+    text as sa_text,
 )
 from sqlalchemy.orm import DeclarativeBase, mapped_column
 from datetime import date, datetime, timezone
@@ -414,3 +418,64 @@ class AdminRecoveryCode(Base):
     user_id = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     code_hash = mapped_column(String, nullable=False)
     used_at = mapped_column(DateTime, nullable=True)
+
+
+class Contract(Base):
+    """A version of the partner contract. The text never changes after creation;
+    only `active` may flip. Exactly one version per role is active."""
+
+    __tablename__ = "contracts"
+    __table_args__ = (
+        UniqueConstraint("role", "version", name="uq_contract_role_version"),
+        Index("uq_contract_one_active_per_role", "role", unique=True,
+              postgresql_where=sa_text("active"), sqlite_where=sa_text("active = 1")),
+    )
+
+    id = mapped_column(Integer, primary_key=True)
+    role = mapped_column(String, nullable=False)  # "pharmacist" | "courier"
+    version = mapped_column(Integer, nullable=False)
+    text = mapped_column(Text, nullable=False)
+    text_sha256 = mapped_column(String(64), nullable=False)
+    active = mapped_column(Boolean, nullable=False, default=False)
+    created_by = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class ContractSignature(Base):
+    """Append-only evidence that a partner accepted an exact contract text."""
+
+    __tablename__ = "contract_signatures"
+    __table_args__ = (UniqueConstraint("user_id", "contract_id", name="uq_signature_user_contract"),)
+
+    id = mapped_column(Integer, primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    contract_id = mapped_column(ForeignKey("contracts.id"), nullable=False)
+    text_sha256 = mapped_column(String(64), nullable=False)
+    signed_name = mapped_column(String, nullable=False)
+    method = mapped_column(String, nullable=False)  # "electronic" | "paper"
+    signed_at = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    ip = mapped_column(String, nullable=True)
+    user_agent = mapped_column(String, nullable=True)
+    document_reference = mapped_column(String, nullable=True)
+    recorded_by = mapped_column(ForeignKey("users.id"), nullable=True)  # admin, for paper
+
+
+@event.listens_for(ContractSignature, "before_update")
+@event.listens_for(ContractSignature, "before_delete")
+def _signatures_are_append_only(mapper, connection, target):
+    raise ValueError("Contract signatures cannot be changed or deleted")
+
+
+@event.listens_for(Contract, "before_delete")
+def _contracts_are_kept(mapper, connection, target):
+    raise ValueError("Contract versions cannot be deleted")
+
+
+@event.listens_for(Contract, "before_update")
+def _contract_text_is_frozen(mapper, connection, target):
+    from sqlalchemy import inspect as sa_inspect
+
+    state = sa_inspect(target)
+    for column in ("role", "version", "text", "text_sha256", "created_at", "created_by"):
+        if state.attrs[column].history.has_changes():
+            raise ValueError("A contract version's text cannot be edited; add a new version")

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.audit import log_admin_action
+from app.contracts import contract_status, ensure_signed_before_approval
 from sqlalchemy.orm import Session
 
 from app import crud
@@ -21,7 +22,7 @@ from app.security import require_admin
 router = APIRouter(prefix="/admin/verifications", tags=["Admin Verification"])
 
 
-def _pharmacist_summary(user: User, profile):
+def _pharmacist_summary(db, user: User, profile):
     return PharmacistVerificationSummary(
         user_id=user.id,
         full_name=user.full_name,
@@ -31,10 +32,11 @@ def _pharmacist_summary(user: User, profile):
         pharmacy_id=profile.pharmacy_id,
         professional_position=profile.professional_position,
         verification_status=profile.verification_status,
+        contract=contract_status(db, user),
     )
 
 
-def _pharmacist_detail(user: User, profile):
+def _pharmacist_detail(db, user: User, profile):
     return PharmacistVerificationDetail(
         user_id=user.id,
         full_name=user.full_name,
@@ -44,6 +46,7 @@ def _pharmacist_detail(user: User, profile):
         pharmacy_id=profile.pharmacy_id,
         professional_position=profile.professional_position,
         verification_status=profile.verification_status,
+        contract=contract_status(db, user),
         date_of_birth=user.date_of_birth,
         residential_address=user.residential_address,
         pcn_number=profile.pcn_number,
@@ -59,7 +62,7 @@ def _pharmacist_detail(user: User, profile):
     )
 
 
-def _courier_summary(user: User, profile):
+def _courier_summary(db, user: User, profile):
     return CourierVerificationSummary(
         user_id=user.id,
         full_name=user.full_name,
@@ -69,10 +72,11 @@ def _courier_summary(user: User, profile):
         vehicle_type=profile.vehicle_type,
         delivery_coverage_area=profile.delivery_coverage_area,
         verification_status=profile.verification_status,
+        contract=contract_status(db, user),
     )
 
 
-def _courier_detail(user: User, profile):
+def _courier_detail(db, user: User, profile):
     return CourierVerificationDetail(
         user_id=user.id,
         full_name=user.full_name,
@@ -82,6 +86,7 @@ def _courier_detail(user: User, profile):
         vehicle_type=profile.vehicle_type,
         delivery_coverage_area=profile.delivery_coverage_area,
         verification_status=profile.verification_status,
+        contract=contract_status(db, user),
         date_of_birth=user.date_of_birth,
         residential_address=user.residential_address,
         government_id_type=profile.government_id_type,
@@ -103,7 +108,7 @@ def list_pending_pharmacists(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ):
-    return [_pharmacist_summary(user, profile) for user, profile in crud.get_pending_pharmacists(db)]
+    return [_pharmacist_summary(db, user, profile) for user, profile in crud.get_pending_pharmacists(db)]
 
 
 @router.get("/pharmacists/{user_id}", response_model=PharmacistVerificationDetail)
@@ -116,7 +121,7 @@ def get_pharmacist_application(
     if result is None:
         raise HTTPException(status_code=404, detail="Pharmacist application not found")
     user, profile = result
-    return _pharmacist_detail(user, profile)
+    return _pharmacist_detail(db, user, profile)
 
 
 @router.post("/pharmacists/{user_id}/approve", response_model=PharmacistVerificationDetail)
@@ -126,6 +131,9 @@ def approve_pharmacist(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
+    existing = crud.get_pharmacist_verification(db, user_id)
+    if existing is not None:
+        ensure_signed_before_approval(db, existing[0])
     result = crud.decide_professional_verification(db, user_id, "pharmacist", "verified", admin.id)
     if result is None:
         raise HTTPException(status_code=404, detail="Pharmacist application not found")
@@ -136,7 +144,7 @@ def approve_pharmacist(
                      summary="Pharmacist application approved",
                      details={"decision": "verified"}, request=request)
     db.commit()
-    return _pharmacist_detail(user, profile)
+    return _pharmacist_detail(db, user, profile)
 
 
 @router.post("/pharmacists/{user_id}/reject", response_model=PharmacistVerificationDetail)
@@ -157,7 +165,7 @@ def reject_pharmacist(
                      summary="Pharmacist application rejected",
                      details={"decision": "rejected", "reason": rejection.rejection_reason}, request=request)
     db.commit()
-    return _pharmacist_detail(user, profile)
+    return _pharmacist_detail(db, user, profile)
 
 
 @router.get("/pharmacists/{user_id}/history", response_model=list[ProfessionalVerificationAuditResponse])
@@ -196,7 +204,7 @@ def list_pending_couriers(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ):
-    return [_courier_summary(user, profile) for user, profile in crud.get_pending_couriers(db)]
+    return [_courier_summary(db, user, profile) for user, profile in crud.get_pending_couriers(db)]
 
 
 @router.get("/couriers/{user_id}", response_model=CourierVerificationDetail)
@@ -209,7 +217,7 @@ def get_courier_application(
     if result is None:
         raise HTTPException(status_code=404, detail="Courier application not found")
     user, profile = result
-    return _courier_detail(user, profile)
+    return _courier_detail(db, user, profile)
 
 
 @router.get(
@@ -227,7 +235,7 @@ def get_courier_operations(
 
     user, profile, active_orders, history = result
     return AdminCourierOperationsDetail(
-        **_courier_detail(user, profile).model_dump(),
+        **_courier_detail(db, user, profile).model_dump(),
         active_order_count=len(active_orders),
         active_orders=[
             AdminCourierOperationalOrder(
@@ -256,6 +264,9 @@ def approve_courier(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
+    existing = crud.get_courier_verification(db, user_id)
+    if existing is not None:
+        ensure_signed_before_approval(db, existing[0])
     result = crud.decide_professional_verification(db, user_id, "courier", "verified", admin.id)
     if result is None:
         raise HTTPException(status_code=404, detail="Courier application not found")
@@ -266,7 +277,7 @@ def approve_courier(
                      summary="Courier application approved",
                      details={"decision": "verified"}, request=request)
     db.commit()
-    return _courier_detail(user, profile)
+    return _courier_detail(db, user, profile)
 
 
 @router.post("/couriers/{user_id}/reject", response_model=CourierVerificationDetail)
@@ -287,7 +298,7 @@ def reject_courier(
                      summary="Courier application rejected",
                      details={"decision": "rejected", "reason": rejection.rejection_reason}, request=request)
     db.commit()
-    return _courier_detail(user, profile)
+    return _courier_detail(db, user, profile)
 
 
 @router.get("/couriers/{user_id}/history", response_model=list[ProfessionalVerificationAuditResponse])

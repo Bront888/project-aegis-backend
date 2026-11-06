@@ -170,3 +170,12 @@ ADMIN_2FA_LOCK_MINUTES = 15
 TOTP_ENCRYPTION_KEY = os.getenv("TOTP_ENCRYPTION_KEY", "").strip()
 if APP_ENV == "production" and ADMIN_2FA_REQUIRED and not TOTP_ENCRYPTION_KEY:
     raise RuntimeError("TOTP_ENCRYPTION_KEY must be set in production")
+
+# ---- Partner contracts ----
+# When true, a pharmacist or courier application cannot be approved until the
+# applicant has signed the active contract for their role. Fails closed: with
+# no active contract, nobody can be approved.
+PARTNER_CONTRACT_REQUIRED = os.getenv("PARTNER_CONTRACT_REQUIRED", "true").strip().lower() == "true"
+CONTRACT_MIN_CHARS = 200
+CONTRACT_MAX_CHARS = 100_000
+CONTRACT_DRAFT_PREFIX = "DRAFT, NOT FOR SIGNING"

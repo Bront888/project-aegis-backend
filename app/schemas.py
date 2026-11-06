@@ -40,6 +40,8 @@ class UserResponse(BaseModel):
     # "pending" | "verified" | "rejected"
     verification_status: str | None = None
     rejection_reason: str | None = None
+    # Pharmacists and couriers only: has the active partner contract been signed?
+    contract_signed: bool | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -293,6 +295,14 @@ class ProfessionalVerificationAuditResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ContractStatus(BaseModel):
+    signed: bool
+    contract_version: int | None = None
+    signed_at: datetime | None = None
+    method: str | None = None
+    document_reference: str | None = None
+
+
 class PharmacistVerificationSummary(BaseModel):
     user_id: int
     full_name: str
@@ -302,6 +312,7 @@ class PharmacistVerificationSummary(BaseModel):
     pharmacy_id: int
     professional_position: str
     verification_status: str
+    contract: ContractStatus | None = None
 
 
 class PharmacistVerificationDetail(PharmacistVerificationSummary):
@@ -328,6 +339,7 @@ class CourierVerificationSummary(BaseModel):
     vehicle_type: str
     delivery_coverage_area: str
     verification_status: str
+    contract: ContractStatus | None = None
 
 
 class CourierProfileResponse(BaseModel):
