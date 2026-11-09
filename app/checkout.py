@@ -24,7 +24,12 @@ from app.models import (
     Prescription,
     User,
 )
+from app.coverage import area_for
 from app.pricing import compute_fees
+from app.towns import NOT_COVERED
+import logging
+
+log = logging.getLogger("osbront.checkout")
 
 MAX_ORDER_SUBTOTAL_KOBO = 1_000_000_000  # N10,000,000; keeps sums inside int32
 
@@ -48,12 +53,24 @@ def _summary_name(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{names[0]} +{len(names) - 1} more"
 
 
-def create_checkout(db: Session, patient: User, pharmacy_id: int, delivery_address: str, items) -> Order:
+def create_checkout(db: Session, patient: User, pharmacy_id: int, delivery_address: str, items,
+                    delivery_town: str | None = None) -> Order:
     expire_stale_orders(db)
 
     pharmacy = db.query(Pharmacy).filter(Pharmacy.id == pharmacy_id).first()
     if pharmacy is None:
         raise CheckoutError("pharmacy_not_found", "Pharmacy not found")
+
+    town_display = None
+    if delivery_town is None:
+        if config.REQUIRE_DELIVERY_TOWN:
+            raise CheckoutError("not_covered", NOT_COVERED)
+        log.info("checkout.delivery_town_missing")  # rollout metric; no user data
+    else:
+        area = area_for(db, pharmacy.id, delivery_town)
+        if area is None:
+            raise CheckoutError("not_covered", NOT_COVERED)
+        town_display = area.display_name
 
     if len(items) > config.MAX_CART_LINES:
         raise CheckoutError("bad_cart", f"At most {config.MAX_CART_LINES} different medicines per order")
@@ -131,6 +148,7 @@ def create_checkout(db: Session, patient: User, pharmacy_id: int, delivery_addre
         prescription_required=any(m.requires_prescription for _, m, _ in lines),
         status="pending",
         delivery_address=delivery_address,
+        delivery_town=town_display,
         subtotal_kobo=fees.subtotal_kobo,
         service_fee_kobo=fees.service_fee_kobo,
         delivery_fee_kobo=fees.delivery_fee_kobo,

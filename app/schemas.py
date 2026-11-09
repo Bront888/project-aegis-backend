@@ -148,6 +148,7 @@ class OrderResponse(BaseModel):
     # Additive fields for catalog (checkout) orders. Which of them are
     # filled depends on who is asking; see app/order_view.py.
     delivery_address: str | None = None
+    delivery_town: str | None = None
     items: list[OrderItemOut] | None = None
     subtotal_kobo: int | None = None
     service_fee_kobo: int | None = None
@@ -185,6 +186,7 @@ class AdminOrderDetailResponse(BaseModel):
     payment_provider_reference: str | None = None
     # Catalog orders (additive)
     delivery_address: str | None = None
+    delivery_town: str | None = None
     subtotal_kobo: int | None = None
     service_fee_kobo: int | None = None
     delivery_fee_kobo: int | None = None
@@ -533,6 +535,10 @@ class CheckoutItem(BaseModel):
 class CheckoutRequest(BaseModel):
     pharmacy_id: int = Field(ge=1)
     delivery_address: str = Field(min_length=10, max_length=300)
+    # Checked against the pharmacy's service areas. No length rule here on
+    # purpose: a validation error would echo the input; the server answers
+    # with one fixed message instead.
+    delivery_town: str | None = None
     items: list[CheckoutItem] = Field(min_length=1, max_length=200)
 
     @field_validator("delivery_address")

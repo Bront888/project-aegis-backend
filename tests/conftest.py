@@ -3,6 +3,9 @@ import os
 # Admin two-step sign-in is covered by its own tests, which switch it on.
 os.environ.setdefault("ADMIN_2FA_REQUIRED", "false")
 os.environ.setdefault("PARTNER_CONTRACT_REQUIRED", "false")
+# Tests run as APP_ENV=test so production-only guards (delivery town) are
+# switched on explicitly by the tests that cover them.
+os.environ.setdefault("APP_ENV", "test")
 
 import pytest
 from fastapi.testclient import TestClient

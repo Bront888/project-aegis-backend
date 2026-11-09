@@ -86,6 +86,22 @@ def validate_environment(app_env: str, paystack_key: str) -> None:
 validate_environment(APP_ENV, PAYSTACK_SECRET_KEY)
 
 
+# ---- Service areas (contract update #8) ----
+# Checkout must name a town the pharmacy serves. Off by default outside
+# production so older app builds keep working; production refuses to start
+# with it switched off.
+_require_town_raw = os.getenv("REQUIRE_DELIVERY_TOWN")
+REQUIRE_DELIVERY_TOWN = (
+    APP_ENV == "production" if _require_town_raw is None
+    else _require_town_raw.strip().lower() == "true"
+)
+if APP_ENV == "production" and not REQUIRE_DELIVERY_TOWN:
+    raise RuntimeError("REQUIRE_DELIVERY_TOWN must be true in production")
+
+# Public read endpoints (catalog, coverage): requests per IP per minute.
+PUBLIC_READS_PER_MINUTE = int(os.getenv("PUBLIC_READS_PER_MINUTE", "120"))
+
+
 # Comma-separated list of browser origins allowed to call the API
 # (website, local dev). Example:
 # CORS_ALLOW_ORIGINS=https://osbront.com,https://www.osbront.com,http://localhost:3000

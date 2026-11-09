@@ -48,6 +48,8 @@ class Order(Base):
     # frozen at checkout: later config changes never alter them. NULL
     # total_kobo marks a legacy free-text order (no server price).
     delivery_address = mapped_column(String, nullable=True)
+    # Frozen at checkout from the pharmacy's service area (contract update #8).
+    delivery_town = mapped_column(String(80), nullable=True)
     subtotal_kobo = mapped_column(Integer, nullable=True)
     service_fee_kobo = mapped_column(Integer, nullable=True)
     delivery_fee_kobo = mapped_column(Integer, nullable=True)
@@ -87,6 +89,18 @@ class Pharmacy(Base):
     city = mapped_column(String, nullable=False)
     # NULL means "use COMMISSION_DEFAULT_BPS".
     commission_rate_bps = mapped_column(Integer, nullable=True)
+
+
+class PharmacyServiceArea(Base):
+    """A town a pharmacy delivers to. Set by admins only (contract update #8)."""
+
+    __tablename__ = "pharmacy_service_areas"
+    __table_args__ = (UniqueConstraint("pharmacy_id", "town", name="uq_service_area_pharmacy_town"),)
+
+    id = mapped_column(Integer, primary_key=True)
+    pharmacy_id = mapped_column(ForeignKey("pharmacies.id"), nullable=False, index=True)
+    town = mapped_column(String(80), nullable=False, index=True)  # normalised
+    display_name = mapped_column(String(80), nullable=False)
 
 
 class User(Base):

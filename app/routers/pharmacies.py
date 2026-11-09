@@ -2,7 +2,8 @@ from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
-from app.models import Pharmacy, User
+from app.models import Pharmacy, PharmacyServiceArea, User
+from app.towns import clean_display_name, normalize_town
 from app.schemas import PharmacyCreate, PharmacyResponse
 from app.security import require_admin
 
@@ -21,6 +22,12 @@ def create_pharmacy(
     pharmacy = Pharmacy(name=pharmacy_data.name, city=pharmacy_data.city)
 
     db.add(pharmacy)
+    db.flush()
+    # Like the #8 migration: a new pharmacy starts by serving its own city.
+    # Admins change this with PUT /admin/pharmacies/{id}/service-areas.
+    town = clean_display_name(pharmacy_data.city)
+    if town is not None:
+        db.add(PharmacyServiceArea(pharmacy_id=pharmacy.id, town=normalize_town(town), display_name=town))
     db.commit()
     db.refresh(pharmacy)
 

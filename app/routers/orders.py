@@ -37,6 +37,7 @@ _CHECKOUT_STATUS = {
     "bad_cart": 422,
     "below_minimum": 422,
     "too_many_open_orders": 429,
+    "not_covered": 422,
 }
 
 
@@ -53,6 +54,7 @@ def checkout(
             payload.pharmacy_id,
             payload.delivery_address,
             payload.items,
+            delivery_town=payload.delivery_town,
         )
     except CheckoutError as exc:
         raise HTTPException(status_code=_CHECKOUT_STATUS.get(exc.code, 400), detail=exc.detail)

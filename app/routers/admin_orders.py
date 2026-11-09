@@ -101,6 +101,7 @@ def get_admin_order_detail(
     if order.total_kobo is not None:
         catalog_fields = dict(
             delivery_address=order.delivery_address,
+            delivery_town=order.delivery_town,
             subtotal_kobo=order.subtotal_kobo,
             service_fee_kobo=order.service_fee_kobo,
             delivery_fee_kobo=order.delivery_fee_kobo,

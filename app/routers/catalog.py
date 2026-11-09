@@ -12,10 +12,12 @@ from app.catalog_schemas import (
     PharmacyCatalogItem,
     PharmacyCatalogResponse,
 )
+from app.coverage import pharmacies_serving
 from app.dependencies import get_db
+from app.ratelimit import public_read_limit
 from app.models import Medicine, Pharmacy, PharmacyInventory
 
-router = APIRouter(tags=["Catalog"])
+router = APIRouter(tags=["Catalog"], dependencies=[Depends(public_read_limit)])
 
 MAX_SEARCH_LENGTH = 80
 
@@ -55,6 +57,7 @@ def list_medicines(
     category: str | None = Query(None, max_length=60),
     requires_prescription: bool | None = None,
     pharmacy_id: int | None = Query(None, ge=1),
+    town: str | None = Query(None, max_length=80),
     limit: int = Query(20, ge=1, le=50),
     offset: int = Query(0, ge=0, le=10_000),
     db: Session = Depends(get_db),
@@ -62,6 +65,8 @@ def list_medicines(
     filters = [*_purchasable(), *_search_filters(search, category, requires_prescription)]
     if pharmacy_id is not None:
         filters.append(PharmacyInventory.pharmacy_id == pharmacy_id)
+    if town is not None:
+        filters.append(PharmacyInventory.pharmacy_id.in_(pharmacies_serving(town)))
 
     grouped = (
         db.query(
@@ -104,7 +109,11 @@ def list_medicines(
 
 
 @router.get("/catalog/medicines/{medicine_id}", response_model=MedicineDetail)
-def get_medicine(medicine_id: int, db: Session = Depends(get_db)):
+def get_medicine(
+    medicine_id: int,
+    town: str | None = Query(None, max_length=80),
+    db: Session = Depends(get_db),
+):
     medicine = (
         db.query(Medicine)
         .filter(Medicine.id == medicine_id, Medicine.is_active.is_(True))
@@ -120,6 +129,7 @@ def get_medicine(medicine_id: int, db: Session = Depends(get_db)):
             PharmacyInventory.medicine_id == medicine.id,
             PharmacyInventory.is_available.is_(True),
             PharmacyInventory.stock_quantity > 0,
+            *([PharmacyInventory.pharmacy_id.in_(pharmacies_serving(town))] if town is not None else []),
         )
         .order_by(PharmacyInventory.price_kobo, Pharmacy.id)
         .all()
