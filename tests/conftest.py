@@ -58,3 +58,9 @@ def client(db):
         yield test_client
 
     app.dependency_overrides.clear()
+
+@pytest.fixture(autouse=True)
+def _reset_public_read_limit():
+    from app import ratelimit
+    ratelimit.reset()
+    yield
