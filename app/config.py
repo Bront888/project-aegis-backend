@@ -195,3 +195,14 @@ PARTNER_CONTRACT_REQUIRED = os.getenv("PARTNER_CONTRACT_REQUIRED", "true").strip
 CONTRACT_MIN_CHARS = 200
 CONTRACT_MAX_CHARS = 100_000
 CONTRACT_DRAFT_PREFIX = "DRAFT, NOT FOR SIGNING"
+
+# ---- Locations from the list (contract update #10) ----
+# When true, every location is a state/LGA/town id and the free-text town
+# fields of #8 are refused. Production refuses to start with it off.
+_require_ids_raw = os.getenv("REQUIRE_TOWN_IDS")
+REQUIRE_TOWN_IDS = (
+    APP_ENV == "production" if _require_ids_raw is None
+    else _require_ids_raw.strip().lower() == "true"
+)
+if APP_ENV == "production" and not REQUIRE_TOWN_IDS:
+    raise RuntimeError("REQUIRE_TOWN_IDS must be true in production")

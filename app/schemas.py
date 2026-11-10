@@ -8,6 +8,10 @@ class UserCreate(BaseModel):
     phone_number: str
     password: str
     profile_picture: str | None = None
+    # Contract update #10: picked from /locations lists (all three or none).
+    state_id: int | None = None
+    lga_id: int | None = None
+    town_id: int | None = None
 
 
 class UserLogin(BaseModel):
@@ -25,6 +29,10 @@ class UserUpdate(BaseModel):
     date_of_birth: date | None = None
     residential_address: str | None = None
     profile_picture: str | None = None
+    # Contract update #10: picked from /locations lists (all three or none).
+    state_id: int | None = None
+    lga_id: int | None = None
+    town_id: int | None = None
 
 
 class UserResponse(BaseModel):
@@ -42,6 +50,9 @@ class UserResponse(BaseModel):
     rejection_reason: str | None = None
     # Pharmacists and couriers only: has the active partner contract been signed?
     contract_signed: bool | None = None
+    # The user's own town (#10): {id, name, lga:{id,name}, state:{id,name}}.
+    # Only on the user's own responses.
+    location: dict | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -149,6 +160,7 @@ class OrderResponse(BaseModel):
     # filled depends on who is asking; see app/order_view.py.
     delivery_address: str | None = None
     delivery_town: str | None = None
+    delivery_town_id: int | None = None
     items: list[OrderItemOut] | None = None
     subtotal_kobo: int | None = None
     service_fee_kobo: int | None = None
@@ -187,6 +199,7 @@ class AdminOrderDetailResponse(BaseModel):
     # Catalog orders (additive)
     delivery_address: str | None = None
     delivery_town: str | None = None
+    delivery_town_id: int | None = None
     subtotal_kobo: int | None = None
     service_fee_kobo: int | None = None
     delivery_fee_kobo: int | None = None
@@ -219,18 +232,33 @@ class MessageResponse(BaseModel):
 
 class PharmacyCreate(BaseModel):
     name: str
-    city: str
+    # Legacy free text; refused once REQUIRE_TOWN_IDS is on (use the ids).
+    city: str | None = None
+    street_address: str | None = Field(None, max_length=300)
+    # Contract update #10: picked from /locations lists (all three or none).
+    state_id: int | None = None
+    lga_id: int | None = None
+    town_id: int | None = None
 
 
 class PharmacyUpdate(BaseModel):
     name: str
-    city: str
+    city: str | None = None
+    street_address: str | None = Field(None, max_length=300)
+    # Contract update #10: picked from /locations lists (all three or none).
+    state_id: int | None = None
+    lga_id: int | None = None
+    town_id: int | None = None
 
 
 class PharmacyResponse(BaseModel):
     id: int
     name: str
     city: str
+    street_address: str | None = None
+    state_id: int | None = None
+    lga_id: int | None = None
+    town_id: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -255,6 +283,10 @@ class PharmacistCreate(BaseModel):
     emergency_contact_name: str
     emergency_contact_relationship: str
     emergency_contact_phone: str
+    # Contract update #10: picked from /locations lists (all three or none).
+    state_id: int | None = None
+    lga_id: int | None = None
+    town_id: int | None = None
 
 
 class CourierCreate(BaseModel):
@@ -278,6 +310,10 @@ class CourierCreate(BaseModel):
     emergency_contact_name: str
     emergency_contact_relationship: str
     emergency_contact_phone: str
+    # Contract update #10: picked from /locations lists (all three or none).
+    state_id: int | None = None
+    lga_id: int | None = None
+    town_id: int | None = None
 
 
 class ProfessionalVerificationReject(BaseModel):
@@ -315,6 +351,7 @@ class PharmacistVerificationSummary(BaseModel):
     professional_position: str
     verification_status: str
     contract: ContractStatus | None = None
+    location: dict | None = None  # applicant's stated town (#10); admins only
 
 
 class PharmacistVerificationDetail(PharmacistVerificationSummary):
@@ -342,6 +379,7 @@ class CourierVerificationSummary(BaseModel):
     delivery_coverage_area: str
     verification_status: str
     contract: ContractStatus | None = None
+    location: dict | None = None  # applicant's stated town (#10); admins only
 
 
 class CourierProfileResponse(BaseModel):
@@ -539,6 +577,8 @@ class CheckoutRequest(BaseModel):
     # purpose: a validation error would echo the input; the server answers
     # with one fixed message instead.
     delivery_town: str | None = None
+    # Contract update #10: the listed town id (replaces delivery_town).
+    delivery_town_id: int | None = Field(None, ge=1)
     items: list[CheckoutItem] = Field(min_length=1, max_length=200)
 
     @field_validator("delivery_address")

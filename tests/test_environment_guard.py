@@ -1,6 +1,20 @@
+import importlib
+
 import pytest
 
 from app.config import validate_environment
+
+
+@pytest.fixture(autouse=True)
+def _restore_config():
+    """Tests here reload app.config under other environments; put the test
+    settings back afterwards so later tests are not run as production."""
+    yield
+    import os
+    import app.config as cfg
+    os.environ["APP_ENV"] = "test"
+    os.environ.pop("PAYSTACK_SECRET_KEY", None) if os.environ.get("PAYSTACK_SECRET_KEY", "").startswith("sk_live") else None
+    importlib.reload(cfg)
 
 
 def test_live_key_rejected_outside_production():

@@ -12,12 +12,26 @@ from app.catalog_schemas import (
     PharmacyCatalogItem,
     PharmacyCatalogResponse,
 )
-from app.coverage import pharmacies_serving
+from app import config
+from app.coverage import pharmacies_serving, pharmacies_serving_town_id
+from app.locations import CHAIN_ERROR
 from app.dependencies import get_db
 from app.ratelimit import public_read_limit
 from app.models import Medicine, Pharmacy, PharmacyInventory
 
 router = APIRouter(tags=["Catalog"], dependencies=[Depends(public_read_limit)])
+
+
+def _town_filter(town: str | None, town_id: int | None):
+    """Only pharmacies serving the chosen town. `town_id` (#10) wins; the
+    #8 free-text `town` is refused once REQUIRE_TOWN_IDS is on."""
+    if town_id is not None:
+        return PharmacyInventory.pharmacy_id.in_(pharmacies_serving_town_id(town_id))
+    if town is not None:
+        if config.REQUIRE_TOWN_IDS:
+            raise HTTPException(422, CHAIN_ERROR)
+        return PharmacyInventory.pharmacy_id.in_(pharmacies_serving(town))
+    return None
 
 MAX_SEARCH_LENGTH = 80
 
@@ -58,6 +72,7 @@ def list_medicines(
     requires_prescription: bool | None = None,
     pharmacy_id: int | None = Query(None, ge=1),
     town: str | None = Query(None, max_length=80),
+    town_id: int | None = Query(None, ge=1),
     limit: int = Query(20, ge=1, le=50),
     offset: int = Query(0, ge=0, le=10_000),
     db: Session = Depends(get_db),
@@ -65,8 +80,9 @@ def list_medicines(
     filters = [*_purchasable(), *_search_filters(search, category, requires_prescription)]
     if pharmacy_id is not None:
         filters.append(PharmacyInventory.pharmacy_id == pharmacy_id)
-    if town is not None:
-        filters.append(PharmacyInventory.pharmacy_id.in_(pharmacies_serving(town)))
+    town_filter = _town_filter(town, town_id)
+    if town_filter is not None:
+        filters.append(town_filter)
 
     grouped = (
         db.query(
@@ -112,8 +128,10 @@ def list_medicines(
 def get_medicine(
     medicine_id: int,
     town: str | None = Query(None, max_length=80),
+    town_id: int | None = Query(None, ge=1),
     db: Session = Depends(get_db),
 ):
+    town_filter = _town_filter(town, town_id)
     medicine = (
         db.query(Medicine)
         .filter(Medicine.id == medicine_id, Medicine.is_active.is_(True))
@@ -129,7 +147,7 @@ def get_medicine(
             PharmacyInventory.medicine_id == medicine.id,
             PharmacyInventory.is_available.is_(True),
             PharmacyInventory.stock_quantity > 0,
-            *([PharmacyInventory.pharmacy_id.in_(pharmacies_serving(town))] if town is not None else []),
+            *([town_filter] if town_filter is not None else []),
         )
         .order_by(PharmacyInventory.price_kobo, Pharmacy.id)
         .all()

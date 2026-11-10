@@ -105,9 +105,10 @@ def test_normalisation_rules():
 
 def test_towns_lists_names_only_for_buyable_pharmacies(client, w):
     body = client.get("/coverage/towns").json()
-    assert body == [{"town": "makurdi", "display_name": "Makurdi"}, {"town": "otukpo", "display_name": "Otukpo"}]
+    # #10 adds id, lga and state (None for #8 free-text rows while REQUIRE_TOWN_IDS is off)
+    assert [(t["town"], t["display_name"], t["id"]) for t in body] == [("makurdi", "Makurdi", None), ("otukpo", "Otukpo", None)]
     # nothing else (no counts, no pharmacy names) and Jos is hidden: nothing in stock there
-    assert all(set(t) == {"town", "display_name"} for t in body)
+    assert all(set(t) == {"id", "town", "display_name", "lga", "state"} for t in body)
 
 
 def test_check(client, w):
@@ -233,9 +234,9 @@ def test_catalog_town_filter(client, w):
 def test_admin_edits_areas_with_audit(client, w, db):
     url = f"/admin/pharmacies/{w['a'].id}/service-areas"
     ah = h(w["admin"])
-    assert client.get(url, headers=ah).json() == {"towns": ["Otukpo"]}
+    assert names(client.get(url, headers=ah).json()) == ["Otukpo"]
     r = client.put(url, headers=ah, json={"towns": ["Otukpo", " otukpo ", "Adoka", "Ugbokolo"]})
-    assert r.status_code == 200 and r.json() == {"towns": ["Adoka", "Otukpo", "Ugbokolo"]}
+    assert r.status_code == 200 and names(r.json()) == ["Adoka", "Otukpo", "Ugbokolo"]
     entry = db.query(AdminAuditLog).filter(AdminAuditLog.action == "pharmacy.service_areas.update").one()
     assert "Otukpo" in entry.details and "Adoka" in entry.details and entry.target_id == w["a"].id
     assert client.get("/admin/pharmacies/9999/service-areas", headers=ah).status_code == 404
@@ -250,7 +251,7 @@ def test_admin_edit_validation_never_echoes(client, w):
         assert r.json()["detail"].startswith("Town 2:") and bad[:10] not in r.text
     r = client.put(url, headers=ah, json={"towns": [f"Town {i}" for i in range(21)]})
     assert r.status_code == 422
-    assert client.get(url, headers=ah).json() == {"towns": ["Otukpo"]}  # unchanged after failures
+    assert names(client.get(url, headers=ah).json()) == ["Otukpo"]  # unchanged after failures
 
 
 def test_only_admins_edit_areas(client, w, db):
@@ -267,4 +268,8 @@ def test_new_pharmacy_serves_its_city(client, w, db):
     r = client.post("/pharmacies", headers=h(w["admin"]), json={"name": "Gamma", "city": "Otukpo"})
     assert r.status_code == 201
     pid = r.json()["id"]
-    assert client.get(f"/admin/pharmacies/{pid}/service-areas", headers=h(w["admin"])).json() == {"towns": ["Otukpo"]}
+    assert names(client.get(f"/admin/pharmacies/{pid}/service-areas", headers=h(w["admin"])).json()) == ["Otukpo"]
+
+
+def names(body):
+    return [t["name"] for t in body["towns"]]

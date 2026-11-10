@@ -77,6 +77,7 @@ def _one(order: Order, viewer: User, items: list[OrderItem], rx: Prescription | 
         out.delivery_address = order.delivery_address
     if is_owner or is_admin or is_assigned_courier or is_pharmacy:
         out.delivery_town = order.delivery_town  # town only; never the street address
+        out.delivery_town_id = order.delivery_town_id
     if is_owner or is_admin or is_pharmacy:
         out.items = [
             OrderItemOut(

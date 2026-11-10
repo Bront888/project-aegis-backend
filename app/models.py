@@ -1,5 +1,6 @@
 from sqlalchemy import (
     Boolean,
+    Float,
     CheckConstraint,
     Date,
     DateTime,
@@ -50,6 +51,7 @@ class Order(Base):
     delivery_address = mapped_column(String, nullable=True)
     # Frozen at checkout from the pharmacy's service area (contract update #8).
     delivery_town = mapped_column(String(80), nullable=True)
+    delivery_town_id = mapped_column(ForeignKey("towns.id"), nullable=True)
     subtotal_kobo = mapped_column(Integer, nullable=True)
     service_fee_kobo = mapped_column(Integer, nullable=True)
     delivery_fee_kobo = mapped_column(Integer, nullable=True)
@@ -89,6 +91,12 @@ class Pharmacy(Base):
     city = mapped_column(String, nullable=False)
     # NULL means "use COMMISSION_DEFAULT_BPS".
     commission_rate_bps = mapped_column(Integer, nullable=True)
+    # Location picked from the list (contract update #10). `city` stays for old
+    # screens and is set from the town's name once a town is chosen.
+    state_id = mapped_column(ForeignKey("states.id"), nullable=True)
+    lga_id = mapped_column(ForeignKey("lgas.id"), nullable=True)
+    town_id = mapped_column(ForeignKey("towns.id"), nullable=True)
+    street_address = mapped_column(String(300), nullable=True)
 
 
 class PharmacyServiceArea(Base):
@@ -100,6 +108,7 @@ class PharmacyServiceArea(Base):
     id = mapped_column(Integer, primary_key=True)
     pharmacy_id = mapped_column(ForeignKey("pharmacies.id"), nullable=False, index=True)
     town = mapped_column(String(80), nullable=False, index=True)  # normalised
+    town_id = mapped_column(ForeignKey("towns.id"), nullable=True, index=True)  # #10; NULL = legacy text row
     display_name = mapped_column(String(80), nullable=False)
 
 
@@ -116,6 +125,11 @@ class User(Base):
     hashed_password = mapped_column(String, nullable=False)
     role = mapped_column(String, nullable=False) # e.g., 'patient', 'pharmacist', 'courier', 'admin'
     pharmacy_id = mapped_column(ForeignKey("pharmacies.id"), nullable=True)
+    # Home town (patients) or riding town (couriers) or stated pharmacy town
+    # (pharmacist applicants). Personal data: only the user and admins see it.
+    state_id = mapped_column(ForeignKey("states.id"), nullable=True)
+    lga_id = mapped_column(ForeignKey("lgas.id"), nullable=True)
+    town_id = mapped_column(ForeignKey("towns.id"), nullable=True)
     # created_at = mapped_column(datetime, nullable=False, default=datetime.utcnow)
 
 
@@ -493,3 +507,33 @@ def _contract_text_is_frozen(mapper, connection, target):
     for column in ("role", "version", "text", "text_sha256", "created_at", "created_by"):
         if state.attrs[column].history.has_changes():
             raise ValueError("A contract version's text cannot be edited; add a new version")
+
+
+class State(Base):
+    __tablename__ = "states"
+
+    id = mapped_column(Integer, primary_key=True)  # stable ids from app/data/locations
+    name = mapped_column(String(60), nullable=False, unique=True)
+
+
+class Lga(Base):
+    __tablename__ = "lgas"
+    __table_args__ = (UniqueConstraint("state_id", "name", name="uq_lga_state_name"),)
+
+    id = mapped_column(Integer, primary_key=True)
+    state_id = mapped_column(ForeignKey("states.id"), nullable=False, index=True)
+    name = mapped_column(String(80), nullable=False)
+
+
+class Town(Base):
+    __tablename__ = "towns"
+    __table_args__ = (UniqueConstraint("lga_id", "normalised_name", name="uq_town_lga_name"),)
+
+    id = mapped_column(Integer, primary_key=True)
+    lga_id = mapped_column(ForeignKey("lgas.id"), nullable=False, index=True)
+    name = mapped_column(String(80), nullable=False)
+    normalised_name = mapped_column(String(80), nullable=False, index=True)
+    source = mapped_column(String(10), nullable=False, default="osm")  # "osm" | "admin"
+    active = mapped_column(Boolean, nullable=False, default=True)
+    lat = mapped_column(Float, nullable=True)
+    lng = mapped_column(Float, nullable=True)

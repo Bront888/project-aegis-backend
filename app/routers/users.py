@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
 from app import config, contracts, crud, twofa
+from app.locations import location_of, picked_location, set_location
 from app.audit import log_admin_action
 from app.models import AdminAuditLog, User
 from app.schemas import (
@@ -43,7 +44,21 @@ def get_profile(
     if status_info is not None:
         response.verification_status, response.rejection_reason = status_info
         response.contract_signed = contracts.has_signed_active(db, user)
+    response.location = location_of(db, user)
     return response
+
+
+def _own_view(db: Session, user) -> UserResponse:
+    out = UserResponse.model_validate(user)
+    out.location = location_of(db, user)
+    return out
+
+
+def _save_location(db: Session, user, chain) -> None:
+    if chain is not None:
+        set_location(user, chain)
+        db.commit()
+        db.refresh(user)
 
 
 @router.get("/me/courier-profile", response_model=CourierProfileResponse)
@@ -83,6 +98,7 @@ def update_profile(
     current_user=Depends(require_patient),
     db: Session = Depends(get_db),
 ):
+    chain = picked_location(db, profile_data, required=False)
     user = crud.update_user_profile(
         db=db,
         profile_data=profile_data,
@@ -93,15 +109,18 @@ def update_profile(
             status_code=status.HTTP_409_CONFLICT,
             detail="Phone number already registered",
         )
-    return user
+    _save_location(db, user, chain)
+    return _own_view(db, user)
 
 
 @router.post("/register", response_model=UserResponse)
 def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
+    chain = picked_location(db, user_data, required=config.REQUIRE_TOWN_IDS)
     user = crud.create_user(db=db, user_data=user_data)
     if user is None:
         raise HTTPException(status_code=409, detail="Email already registered")
-    return user
+    _save_location(db, user, chain)
+    return _own_view(db, user)
 
 
 @router.post("/register/pharmacist", response_model=UserResponse, status_code=201)
@@ -109,6 +128,7 @@ def register_pharmacist(
     pharmacist_data: PharmacistCreate,
     db: Session = Depends(get_db),
 ):
+    chain = picked_location(db, pharmacist_data, required=config.REQUIRE_TOWN_IDS)
     user = crud.create_pharmacist(
         db=db,
         pharmacist_data=pharmacist_data,
@@ -126,7 +146,8 @@ def register_pharmacist(
             detail="User or professional credentials already registered",
         )
 
-    return user
+    _save_location(db, user, chain)
+    return _own_view(db, user)
 
 
 @router.post("/register/courier", response_model=UserResponse, status_code=201)
@@ -134,6 +155,7 @@ def register_courier(
     courier_data: CourierCreate,
     db: Session = Depends(get_db),
 ):
+    chain = picked_location(db, courier_data, required=config.REQUIRE_TOWN_IDS)
     user = crud.create_courier(
         db=db,
         courier_data=courier_data,
@@ -145,7 +167,8 @@ def register_courier(
             detail="User or professional credentials already registered",
         )
 
-    return user
+    _save_location(db, user, chain)
+    return _own_view(db, user)
 
 
 def _user_fields(user) -> dict:

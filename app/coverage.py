@@ -3,7 +3,8 @@
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
-from app.models import Medicine, PharmacyInventory, PharmacyServiceArea
+from app.locations import town_view
+from app.models import Medicine, PharmacyInventory, PharmacyServiceArea, Town
 from app.towns import MAX_TOWN_CHARS, normalize_town
 
 
@@ -27,17 +28,58 @@ def pharmacies_serving(town: str):
     return select(PharmacyServiceArea.pharmacy_id).where(PharmacyServiceArea.town == key)
 
 
-def covered_towns(db: Session) -> list[dict]:
+def pharmacies_serving_town_id(town_id: int):
+    """Sub-select of pharmacy ids serving an active listed town."""
+    return (
+        select(PharmacyServiceArea.pharmacy_id)
+        .join(Town, Town.id == PharmacyServiceArea.town_id)
+        .where(PharmacyServiceArea.town_id == town_id, Town.active.is_(True))
+    )
+
+
+def covered_towns(db: Session, include_legacy: bool = True) -> list[dict]:
+    """Towns with at least one buyable pharmacy. Listed towns carry id, lga and
+    state; legacy free-text rows (#8) appear only while REQUIRE_TOWN_IDS is off."""
     rows = (
-        db.query(PharmacyServiceArea.town, PharmacyServiceArea.display_name)
+        db.query(PharmacyServiceArea)
         .filter(PharmacyServiceArea.pharmacy_id.in_(buyable_pharmacy_ids()))
         .order_by(PharmacyServiceArea.town, PharmacyServiceArea.id)
         .all()
     )
-    seen: dict[str, str] = {}
-    for town, display in rows:
-        seen.setdefault(town, display)
-    return [{"town": t, "display_name": d} for t, d in seen.items()]
+    out: dict = {}
+    for area in rows:
+        if area.town_id is not None:
+            town = db.get(Town, area.town_id)
+            if town is None or not town.active or ("id", town.id) in out:
+                continue
+            view = town_view(db, town)
+            out[("id", town.id)] = {"id": town.id, "town": town.normalised_name, "display_name": town.name,
+                                    "lga": view["lga"], "state": view["state"]}
+        elif include_legacy and ("text", area.town) not in out:
+            out[("text", area.town)] = {"id": None, "town": area.town, "display_name": area.display_name,
+                                        "lga": None, "state": None}
+    return sorted(out.values(), key=lambda t: (t["town"], t["id"] or 0))
+
+
+def is_covered_id(db: Session, town_id: int) -> bool:
+    return db.query(
+        exists().where(
+            PharmacyServiceArea.pharmacy_id.in_(buyable_pharmacy_ids()),
+            PharmacyServiceArea.pharmacy_id.in_(pharmacies_serving_town_id(town_id)),
+        )
+    ).scalar()
+
+
+def area_for_id(db: Session, pharmacy_id: int, town_id: int) -> PharmacyServiceArea | None:
+    area = (
+        db.query(PharmacyServiceArea)
+        .filter(PharmacyServiceArea.pharmacy_id == pharmacy_id, PharmacyServiceArea.town_id == town_id)
+        .first()
+    )
+    if area is None:
+        return None
+    town = db.get(Town, town_id)
+    return area if town is not None and town.active else None
 
 
 def is_covered(db: Session, town: str) -> bool:

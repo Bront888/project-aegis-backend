@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.audit import log_admin_action
 from app.contracts import contract_status, ensure_signed_before_approval
+from app.locations import location_of
+from app.models import Pharmacy, PharmacyServiceArea, Town
 from sqlalchemy.orm import Session
 
 from app import crud
@@ -33,6 +35,7 @@ def _pharmacist_summary(db, user: User, profile):
         professional_position=profile.professional_position,
         verification_status=profile.verification_status,
         contract=contract_status(db, user),
+        location=location_of(db, user),
     )
 
 
@@ -47,6 +50,7 @@ def _pharmacist_detail(db, user: User, profile):
         professional_position=profile.professional_position,
         verification_status=profile.verification_status,
         contract=contract_status(db, user),
+        location=location_of(db, user),
         date_of_birth=user.date_of_birth,
         residential_address=user.residential_address,
         pcn_number=profile.pcn_number,
@@ -73,6 +77,7 @@ def _courier_summary(db, user: User, profile):
         delivery_coverage_area=profile.delivery_coverage_area,
         verification_status=profile.verification_status,
         contract=contract_status(db, user),
+        location=location_of(db, user),
     )
 
 
@@ -87,6 +92,7 @@ def _courier_detail(db, user: User, profile):
         delivery_coverage_area=profile.delivery_coverage_area,
         verification_status=profile.verification_status,
         contract=contract_status(db, user),
+        location=location_of(db, user),
         date_of_birth=user.date_of_birth,
         residential_address=user.residential_address,
         government_id_type=profile.government_id_type,
@@ -143,8 +149,39 @@ def approve_pharmacist(
     log_admin_action(db, admin, "verification.approve", target_type="pharmacist", target_id=user_id,
                      summary="Pharmacist application approved",
                      details={"decision": "verified"}, request=request)
+    _first_service_area_on_approval(db, admin, user, profile, request)
     db.commit()
     return _pharmacist_detail(db, user, profile)
+
+
+def _first_service_area_on_approval(db, admin, user, profile, request) -> None:
+    """#10: the pharmacy's own town becomes its first service area when an
+    admin approves its pharmacist. Pharmacists never add areas themselves."""
+    pharmacy = db.get(Pharmacy, profile.pharmacy_id)
+    if pharmacy is None:
+        return
+    if pharmacy.town_id is None and user.town_id is not None:
+        # The applicant's stated pharmacy town, reviewed by the approving admin.
+        pharmacy.state_id, pharmacy.lga_id, pharmacy.town_id = user.state_id, user.lga_id, user.town_id
+    if pharmacy.town_id is None:
+        return
+    town = db.get(Town, pharmacy.town_id)
+    if town is None or not town.active:
+        return
+    has_any = db.query(PharmacyServiceArea).filter(PharmacyServiceArea.pharmacy_id == pharmacy.id,
+                                                    PharmacyServiceArea.town_id.isnot(None)).first()
+    same_name = db.query(PharmacyServiceArea).filter(PharmacyServiceArea.pharmacy_id == pharmacy.id,
+                                                      PharmacyServiceArea.town == town.normalised_name).first()
+    if has_any is not None:
+        return
+    if same_name is not None:
+        same_name.town_id, same_name.display_name = town.id, town.name  # link the #8 text row
+    else:
+        db.add(PharmacyServiceArea(pharmacy_id=pharmacy.id, town=town.normalised_name,
+                                   display_name=town.name, town_id=town.id))
+    log_admin_action(db, admin, "pharmacy.service_areas.update", target_type="pharmacy",
+                     target_id=pharmacy.id, summary="First town added on pharmacist approval",
+                     details={"old_towns": [], "new_towns": [f"{town.name} (#{town.id})"]}, request=request)
 
 
 @router.post("/pharmacists/{user_id}/reject", response_model=PharmacistVerificationDetail)

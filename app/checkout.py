@@ -24,7 +24,8 @@ from app.models import (
     Prescription,
     User,
 )
-from app.coverage import area_for
+from app.coverage import area_for, area_for_id
+from app.locations import CHAIN_ERROR
 from app.pricing import compute_fees
 from app.towns import NOT_COVERED
 import logging
@@ -54,7 +55,7 @@ def _summary_name(names: list[str]) -> str:
 
 
 def create_checkout(db: Session, patient: User, pharmacy_id: int, delivery_address: str, items,
-                    delivery_town: str | None = None) -> Order:
+                    delivery_town: str | None = None, delivery_town_id: int | None = None) -> Order:
     expire_stale_orders(db)
 
     pharmacy = db.query(Pharmacy).filter(Pharmacy.id == pharmacy_id).first()
@@ -62,15 +63,23 @@ def create_checkout(db: Session, patient: User, pharmacy_id: int, delivery_addre
         raise CheckoutError("pharmacy_not_found", "Pharmacy not found")
 
     town_display = None
-    if delivery_town is None:
-        if config.REQUIRE_DELIVERY_TOWN:
+    town_id = None
+    if delivery_town_id is not None:
+        area = area_for_id(db, pharmacy.id, delivery_town_id)
+        if area is None:
             raise CheckoutError("not_covered", NOT_COVERED)
-        log.info("checkout.delivery_town_missing")  # rollout metric; no user data
-    else:
+        town_display, town_id = area.display_name, area.town_id
+    elif delivery_town is not None:
+        if config.REQUIRE_TOWN_IDS:
+            raise CheckoutError("bad_location", CHAIN_ERROR)
         area = area_for(db, pharmacy.id, delivery_town)
         if area is None:
             raise CheckoutError("not_covered", NOT_COVERED)
-        town_display = area.display_name
+        town_display, town_id = area.display_name, area.town_id
+    else:
+        if config.REQUIRE_DELIVERY_TOWN:
+            raise CheckoutError("not_covered", NOT_COVERED)
+        log.info("checkout.delivery_town_missing")  # rollout metric; no user data
 
     if len(items) > config.MAX_CART_LINES:
         raise CheckoutError("bad_cart", f"At most {config.MAX_CART_LINES} different medicines per order")
@@ -149,6 +158,7 @@ def create_checkout(db: Session, patient: User, pharmacy_id: int, delivery_addre
         status="pending",
         delivery_address=delivery_address,
         delivery_town=town_display,
+        delivery_town_id=town_id,
         subtotal_kobo=fees.subtotal_kobo,
         service_fee_kobo=fees.service_fee_kobo,
         delivery_fee_kobo=fees.delivery_fee_kobo,
