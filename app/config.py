@@ -206,3 +206,19 @@ REQUIRE_TOWN_IDS = (
 )
 if APP_ENV == "production" and not REQUIRE_TOWN_IDS:
     raise RuntimeError("REQUIRE_TOWN_IDS must be true in production")
+
+# ---- Payout accounts (#3 section 4) ----
+# When true, a pharmacy without an active payout account is hidden from the
+# catalog and coverage and cannot take orders. Production refuses to start
+# with it off.
+_require_payout_raw = os.getenv("REQUIRE_PAYOUT_ACCOUNT")
+REQUIRE_PAYOUT_ACCOUNT = (
+    APP_ENV == "production" if _require_payout_raw is None
+    else _require_payout_raw.strip().lower() == "true"
+)
+if APP_ENV == "production" and not REQUIRE_PAYOUT_ACCOUNT:
+    raise RuntimeError("REQUIRE_PAYOUT_ACCOUNT must be true in production")
+PAYOUT_RESOLVE_PER_HOUR = int(os.getenv("PAYOUT_RESOLVE_PER_HOUR", "10"))
+# Owner alert for every payout-account change (last four digits only).
+OWNER_ALERT_EMAIL = os.getenv("OWNER_ALERT_EMAIL", "").strip()
+COMMISSION_MAX_BPS = 3000

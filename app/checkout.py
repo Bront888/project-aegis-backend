@@ -26,6 +26,9 @@ from app.models import (
 )
 from app.coverage import area_for, area_for_id
 from app.locations import CHAIN_ERROR
+from app.models import PayoutAccount
+from app.payouts.service import effective_commission_bps, payout_ready_pharmacy_ids
+from datetime import datetime as _dt, timedelta as _td, timezone as _tz
 from app.pricing import compute_fees
 from app.towns import NOT_COVERED
 import logging
@@ -61,6 +64,10 @@ def create_checkout(db: Session, patient: User, pharmacy_id: int, delivery_addre
     pharmacy = db.query(Pharmacy).filter(Pharmacy.id == pharmacy_id).first()
     if pharmacy is None:
         raise CheckoutError("pharmacy_not_found", "Pharmacy not found")
+
+    if config.REQUIRE_PAYOUT_ACCOUNT and not db.query(
+            payout_ready_pharmacy_ids().where(PayoutAccount.pharmacy_id == pharmacy.id).exists()).scalar():
+        raise CheckoutError("pharmacy_not_ready", "This pharmacy cannot take orders yet")
 
     town_display = None
     town_id = None
@@ -147,7 +154,8 @@ def create_checkout(db: Session, patient: User, pharmacy_id: int, delivery_addre
             db.rollback()
             raise CheckoutError("insufficient_stock", f"Not enough stock for {medicine.name}")
 
-    bps = pharmacy.commission_rate_bps
+    # Frozen on the order: the pharmacy's rate today (launch rate if still running).
+    bps = effective_commission_bps(pharmacy, _dt.now(_tz(_td(hours=1))).date())
     fees = compute_fees(subtotal, bps)
     order = Order(
         patient_id=patient.id,
@@ -163,7 +171,7 @@ def create_checkout(db: Session, patient: User, pharmacy_id: int, delivery_addre
         service_fee_kobo=fees.service_fee_kobo,
         delivery_fee_kobo=fees.delivery_fee_kobo,
         total_kobo=fees.total_kobo,
-        commission_bps=config.COMMISSION_DEFAULT_BPS if bps is None else bps,
+        commission_bps=bps,
         commission_kobo=fees.commission_kobo,
         pharmacy_payout_kobo=fees.pharmacy_payout_kobo,
         courier_payout_kobo=fees.courier_payout_kobo,

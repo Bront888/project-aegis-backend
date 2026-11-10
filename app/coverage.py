@@ -10,7 +10,10 @@ from app.towns import MAX_TOWN_CHARS, normalize_town
 
 def buyable_pharmacy_ids():
     """Pharmacies with at least one purchasable item (the catalog filter)."""
-    return (
+    from app import config
+    from app.payouts.service import payout_ready_pharmacy_ids
+
+    query = (
         select(PharmacyInventory.pharmacy_id)
         .join(Medicine, Medicine.id == PharmacyInventory.medicine_id)
         .where(
@@ -19,6 +22,9 @@ def buyable_pharmacy_ids():
             PharmacyInventory.stock_quantity > 0,
         )
     )
+    if config.REQUIRE_PAYOUT_ACCOUNT:
+        query = query.where(PharmacyInventory.pharmacy_id.in_(payout_ready_pharmacy_ids()))
+    return query
 
 
 def pharmacies_serving(town: str):

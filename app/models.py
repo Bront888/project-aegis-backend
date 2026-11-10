@@ -91,6 +91,10 @@ class Pharmacy(Base):
     city = mapped_column(String, nullable=False)
     # NULL means "use COMMISSION_DEFAULT_BPS".
     commission_rate_bps = mapped_column(Integer, nullable=True)
+    # Optional time-limited launch rate: used for orders checked out on or
+    # before launch_commission_until (Lagos date). Frozen on each order.
+    launch_commission_bps = mapped_column(Integer, nullable=True)
+    launch_commission_until = mapped_column(Date, nullable=True)
     # Location picked from the list (contract update #10). `city` stays for old
     # screens and is set from the town's name once a town is chosen.
     state_id = mapped_column(ForeignKey("states.id"), nullable=True)
@@ -537,3 +541,62 @@ class Town(Base):
     active = mapped_column(Boolean, nullable=False, default=True)
     lat = mapped_column(Float, nullable=True)
     lng = mapped_column(Float, nullable=True)
+
+
+class PayoutAccount(Base):
+    """Where a pharmacy (Paystack subaccount) or courier (transfer recipient) is paid.
+
+    The full account number is never stored for an active account (Paystack
+    holds it). It is kept encrypted only while a change waits for admin
+    approval, then wiped. At most one active account per owner.
+    """
+
+    __tablename__ = "payout_accounts"
+    __table_args__ = tuple(
+        Index(f"uq_payout_{col.split('_')[0]}_{st}", col, unique=True,
+              postgresql_where=sa_text(f"status = '{st}' AND {col} IS NOT NULL"),
+              sqlite_where=sa_text(f"status = '{st}' AND {col} IS NOT NULL"))
+        for col in ("pharmacy_id", "courier_user_id") for st in ("active", "pending_approval")
+    )
+
+    id = mapped_column(Integer, primary_key=True)
+    owner_type = mapped_column(String(10), nullable=False)  # "pharmacy" | "courier"
+    pharmacy_id = mapped_column(ForeignKey("pharmacies.id"), nullable=True, index=True)
+    courier_user_id = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    bank_code = mapped_column(String(20), nullable=False)
+    bank_name = mapped_column(String(120), nullable=False)
+    account_name = mapped_column(String(200), nullable=False)
+    account_last4 = mapped_column(String(4), nullable=False)
+    account_fingerprint = mapped_column(String(64), nullable=False)  # HMAC of bank code + number
+    account_holder = mapped_column(String(10), nullable=False, default="personal")
+    settlement_schedule = mapped_column(String(10), nullable=True)
+    status = mapped_column(String(20), nullable=False)  # active | pending_approval | rejected | superseded
+    paystack_subaccount_code = mapped_column(String(60), nullable=True)
+    paystack_recipient_code = mapped_column(String(60), nullable=True)
+    pending_account_number_enc = mapped_column(Text, nullable=True)
+    requested_by = mapped_column(ForeignKey("users.id"), nullable=True)
+    decided_by = mapped_column(ForeignKey("users.id"), nullable=True)
+    decided_at = mapped_column(DateTime, nullable=True)
+    rejection_reason = mapped_column(String(300), nullable=True)
+    created_at = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class PayoutAccountEvent(Base):
+    """Append-only history: who changed which payout account, old and new last four."""
+
+    __tablename__ = "payout_account_events"
+
+    id = mapped_column(Integer, primary_key=True)
+    payout_account_id = mapped_column(ForeignKey("payout_accounts.id"), nullable=False, index=True)
+    actor_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    actor_role = mapped_column(String(20), nullable=False)
+    action = mapped_column(String(30), nullable=False)  # created | change_requested | approved | rejected
+    old_last4 = mapped_column(String(4), nullable=True)
+    new_last4 = mapped_column(String(4), nullable=True)
+    created_at = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+@event.listens_for(PayoutAccountEvent, "before_update")
+@event.listens_for(PayoutAccountEvent, "before_delete")
+def _payout_events_are_append_only(mapper, connection, target):
+    raise ValueError("Payout account history cannot be changed or deleted")

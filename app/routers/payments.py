@@ -26,6 +26,7 @@ _PAYMENT_GATE_ERRORS = {
     "order_not_payable": (409, "This order can no longer be paid"),
     "unpriced_order": (409, "This order has no price and cannot be paid"),
     "amount_mismatch": (400, "Payment amount does not match the order total"),
+    "pharmacy_not_ready": (409, "This pharmacy cannot take payments yet"),
 }
 
 

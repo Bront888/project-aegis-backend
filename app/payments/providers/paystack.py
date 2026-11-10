@@ -41,6 +41,9 @@ class PaystackProvider:
                     "currency": intent.currency,
                     "email": intent.customer_email,
                     "reference": intent.reference,
+                    **({"subaccount": intent.subaccount_code,
+                        "transaction_charge": intent.transaction_charge_kobo,
+                        "bearer": "account"} if intent.subaccount_code else {}),
                 },
             )
             response.raise_for_status()

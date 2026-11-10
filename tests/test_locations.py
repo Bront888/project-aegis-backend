@@ -177,7 +177,7 @@ def test_production_refuses_flag_off(monkeypatch):
     import app.config as cfg
     try:
         monkeypatch.setenv("APP_ENV", "production")
-        monkeypatch.setenv("TOTP_ENCRYPTION_KEY", "x" * 44)
+        monkeypatch.setenv("TOTP_ENCRYPTION_KEY", "kX0D1wC1n2pQ8Q7bqGcI1xM1sT6m9tYp0vV3Kc4bL2Y=")
         monkeypatch.setenv("REQUIRE_TOWN_IDS", "false")
         with pytest.raises(RuntimeError):
             importlib.reload(cfg)
@@ -186,6 +186,7 @@ def test_production_refuses_flag_off(monkeypatch):
         assert fresh.REQUIRE_TOWN_IDS is True
     finally:
         monkeypatch.setenv("APP_ENV", "test")
+        monkeypatch.delenv("TOTP_ENCRYPTION_KEY", raising=False)
         monkeypatch.delenv("REQUIRE_TOWN_IDS", raising=False)
         importlib.reload(cfg)
 

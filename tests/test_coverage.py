@@ -169,7 +169,7 @@ def test_production_settings_require_town(monkeypatch):
     import importlib
     import app.config as cfg
     monkeypatch.setenv("APP_ENV", "production")
-    monkeypatch.setenv("TOTP_ENCRYPTION_KEY", "x" * 44)
+    monkeypatch.setenv("TOTP_ENCRYPTION_KEY", "kX0D1wC1n2pQ8Q7bqGcI1xM1sT6m9tYp0vV3Kc4bL2Y=")
     monkeypatch.delenv("REQUIRE_DELIVERY_TOWN", raising=False)
     try:
         try:
@@ -182,6 +182,7 @@ def test_production_settings_require_town(monkeypatch):
             importlib.reload(cfg)
     finally:
         monkeypatch.setenv("APP_ENV", "test")
+        monkeypatch.delenv("TOTP_ENCRYPTION_KEY", raising=False)
         monkeypatch.delenv("REQUIRE_DELIVERY_TOWN", raising=False)
         importlib.reload(cfg)
 

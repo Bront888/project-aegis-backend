@@ -15,6 +15,7 @@ from app.catalog_schemas import (
 from app import config
 from app.coverage import pharmacies_serving, pharmacies_serving_town_id
 from app.locations import CHAIN_ERROR
+from app.payouts.service import payout_ready_pharmacy_ids
 from app.dependencies import get_db
 from app.ratelimit import public_read_limit
 from app.models import Medicine, Pharmacy, PharmacyInventory
@@ -43,11 +44,15 @@ def like_pattern(term: str) -> str:
 
 
 def _purchasable():
-    return (
+    filters = (
         Medicine.is_active.is_(True),
         PharmacyInventory.is_available.is_(True),
         PharmacyInventory.stock_quantity > 0,
     )
+    if config.REQUIRE_PAYOUT_ACCOUNT:
+        # #3 section 4: a pharmacy without an active payout account is hidden.
+        filters += (PharmacyInventory.pharmacy_id.in_(payout_ready_pharmacy_ids()),)
+    return filters
 
 
 def _search_filters(search: str | None, category: str | None, requires_prescription: bool | None):
@@ -143,10 +148,10 @@ def get_medicine(
     offers = (
         db.query(PharmacyInventory, Pharmacy)
         .join(Pharmacy, Pharmacy.id == PharmacyInventory.pharmacy_id)
+        .join(Medicine, Medicine.id == PharmacyInventory.medicine_id)
         .filter(
             PharmacyInventory.medicine_id == medicine.id,
-            PharmacyInventory.is_available.is_(True),
-            PharmacyInventory.stock_quantity > 0,
+            *_purchasable(),
             *([town_filter] if town_filter is not None else []),
         )
         .order_by(PharmacyInventory.price_kobo, Pharmacy.id)

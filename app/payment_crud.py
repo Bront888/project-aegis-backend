@@ -29,6 +29,22 @@ def _payment_gate(db: Session, order: Order) -> str | None:
     return None
 
 
+def _split_for(db: Session, order: Order, payment):
+    """(subaccount_code, main_account_share_kobo) for a priced order whose
+    pharmacy has an active payout account; None for no split."""
+    if order.total_kobo is None or order.pharmacy_payout_kobo is None:
+        return None
+    from app.payouts.service import current
+
+    account = current(db, "pharmacy", order.pharmacy_id, "active")
+    if account is None or not account.paystack_subaccount_code:
+        return "pharmacy_not_ready" if config.REQUIRE_PAYOUT_ACCOUNT else None
+    main_share = payment.amount_kobo - order.pharmacy_payout_kobo
+    if main_share < 0:
+        return "pharmacy_not_ready"
+    return account.paystack_subaccount_code, main_share
+
+
 def create_payment_for_order(
     db: Session,
     order_id: int,
@@ -136,6 +152,10 @@ def initialize_payment(
     if payment.provider_reference is not None:
         return payment
 
+    split = _split_for(db, order, payment)
+    if split == "pharmacy_not_ready":
+        return split
+
     reference = f"AEGIS-PAYMENT-{payment.id}"
     result = provider.initialize(
         PaymentIntent(
@@ -143,6 +163,8 @@ def initialize_payment(
             currency=payment.currency,
             customer_email=current_user.email,
             reference=reference,
+            subaccount_code=split[0] if split else None,
+            transaction_charge_kobo=split[1] if split else None,
         )
     )
 

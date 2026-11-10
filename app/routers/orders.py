@@ -39,6 +39,7 @@ _CHECKOUT_STATUS = {
     "too_many_open_orders": 429,
     "not_covered": 422,
     "bad_location": 422,
+    "pharmacy_not_ready": 409,
 }
 
 

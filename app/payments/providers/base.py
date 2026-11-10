@@ -12,6 +12,11 @@ class PaymentIntent:
     currency: str
     customer_email: str
     reference: str
+    # Split to the pharmacy's Paystack subaccount (#3 section 4). The main
+    # account keeps `transaction_charge_kobo` (commission + fees) and bears
+    # the Paystack fee.
+    subaccount_code: str | None = None
+    transaction_charge_kobo: int | None = None
 
 
 @dataclass(frozen=True)
