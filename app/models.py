@@ -61,6 +61,14 @@ class Order(Base):
     pharmacy_payout_kobo = mapped_column(Integer, nullable=True)
     courier_payout_kobo = mapped_column(Integer, nullable=True)
     # True while this order's items are still reserved out of stock.
+    # Delivery code (#3 section 6): never stored. The code is derived from a
+    # random salt and the server secret, so the database alone cannot reveal it.
+    delivery_code_salt = mapped_column(String(32), nullable=True)
+    delivery_code_attempts = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    delivery_code_locked = mapped_column(Boolean, nullable=False, default=False, server_default=sa_text("false"))
+    delivery_failed_reason = mapped_column(String(20), nullable=True)
+    delivery_failed_note = mapped_column(String(300), nullable=True)
+    delivery_failed_at = mapped_column(DateTime, nullable=True)
     stock_reserved = mapped_column(Boolean, nullable=False, default=False)
 
 
@@ -309,7 +317,13 @@ class CourierEarning(Base):
 
 
 class CourierLedgerEntry(Base):
+    """Append-only. Corrections are new entries."""
+
     __tablename__ = "courier_ledger_entries"
+    __table_args__ = (
+        Index("uq_ledger_payout_month", "courier_id", "payout_month", unique=True,
+              postgresql_where=sa_text("entry_type = 'payout'"), sqlite_where=sa_text("entry_type = 'payout'")),
+    )
 
     id = mapped_column(Integer, primary_key=True)
     courier_id = mapped_column(ForeignKey("users.id"), nullable=False)
@@ -318,10 +332,14 @@ class CourierLedgerEntry(Base):
         unique=True,
         nullable=True,
     )
-    entry_type = mapped_column(String, nullable=False)
+    entry_type = mapped_column(String, nullable=False)  # earning | failed_delivery | payout | correction
     amount_kobo = mapped_column(Integer, nullable=False)
     currency = mapped_column(String, nullable=False, default="NGN")
     description = mapped_column(String, nullable=False)
+    order_id = mapped_column(ForeignKey("orders.id"), nullable=True)
+    payout_month = mapped_column(String(7), nullable=True)  # "YYYY-MM" for payout entries
+    transfer_reference = mapped_column(String(100), nullable=True)
+    recorded_by = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at = mapped_column(
         DateTime,
         nullable=False,
@@ -600,3 +618,9 @@ class PayoutAccountEvent(Base):
 @event.listens_for(PayoutAccountEvent, "before_delete")
 def _payout_events_are_append_only(mapper, connection, target):
     raise ValueError("Payout account history cannot be changed or deleted")
+
+
+@event.listens_for(CourierLedgerEntry, "before_update")
+@event.listens_for(CourierLedgerEntry, "before_delete")
+def _ledger_is_append_only(mapper, connection, target):
+    raise ValueError("Courier ledger entries cannot be changed or deleted")

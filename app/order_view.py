@@ -9,6 +9,8 @@ Orders are serialised through here so the privacy rules live in one place:
   own payout. Commission is admin-only.
 """
 
+from app.deliveries import CODE_VISIBLE_STATUSES, delivery_code
+
 from sqlalchemy.orm import Session
 
 from app.models import Order, OrderItem, Prescription, User
@@ -78,6 +80,10 @@ def _one(order: Order, viewer: User, items: list[OrderItem], rx: Prescription | 
     if is_owner or is_admin or is_assigned_courier or is_pharmacy:
         out.delivery_town = order.delivery_town  # town only; never the street address
         out.delivery_town_id = order.delivery_town_id
+    if is_owner and order.status in CODE_VISIBLE_STATUSES:
+        out.delivery_code = delivery_code(order)  # never to couriers, pharmacists or admins
+    if order.status == "delivery_failed" and (is_owner or is_admin or is_assigned_courier or is_pharmacy):
+        out.delivery_failed_reason = order.delivery_failed_reason
     if is_owner or is_admin or is_pharmacy:
         out.items = [
             OrderItemOut(

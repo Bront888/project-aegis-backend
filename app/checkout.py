@@ -26,6 +26,7 @@ from app.models import (
 )
 from app.coverage import area_for, area_for_id
 from app.locations import CHAIN_ERROR
+from app.deliveries import new_code_salt
 from app.models import PayoutAccount
 from app.payouts.service import effective_commission_bps, payout_ready_pharmacy_ids
 from datetime import datetime as _dt, timedelta as _td, timezone as _tz
@@ -176,6 +177,7 @@ def create_checkout(db: Session, patient: User, pharmacy_id: int, delivery_addre
         pharmacy_payout_kobo=fees.pharmacy_payout_kobo,
         courier_payout_kobo=fees.courier_payout_kobo,
         stock_reserved=True,
+        delivery_code_salt=new_code_salt(),
     )
     db.add(order)
     db.flush()

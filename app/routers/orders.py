@@ -12,7 +12,9 @@ from app import crud
 from app.checkout import CheckoutError, create_checkout
 from app.order_view import serialize_order, serialize_orders
 from app.security import get_verified_active_user, require_patient as require_verified_patient, require_verified_pharmacist, require_verified_courier
-from app.models import User
+from app.models import Order, User
+from app import deliveries
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -312,37 +314,50 @@ def start_delivery(
     return serialize_order(db, result, current_user)
 
 
+class CompleteDeliveryIn(BaseModel):
+    # Required for catalog orders: the 4-digit code the patient shows the rider.
+    delivery_code: str | None = Field(None, max_length=10)
+
+
+class DeliveryFailedIn(BaseModel):
+    reason: str = Field(pattern="^(no_answer|not_home|refused|wrong_address)$")
+    note: str | None = Field(None, max_length=300)
+    # The rider must try to call the patient before giving up.
+    called_patient: bool
+
+
 @router.post(
     "/{order_id}/complete-delivery",
     response_model=OrderResponse,
 )
 def complete_delivery(
     order_id: int,
+    payload: CompleteDeliveryIn | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_verified_courier),
 ):
-    result = crud.complete_delivery(
-        db=db,
-        order_id=order_id,
-        current_user=current_user,
-    )
+    order = db.query(Order).filter(Order.id == order_id, Order.courier_id == current_user.id).first()
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    deliveries.complete(db, order, payload.delivery_code if payload else None)
+    db.commit()
+    db.refresh(order)
+    return serialize_order(db, order, current_user)
 
-    if result is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Order not found",
-        )
 
-    if result == "order_not_out_for_delivery":
-        raise HTTPException(
-            status_code=409,
-            detail="Order is not out for delivery",
-        )
-
-    if result == "invalid_transition":
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid order status transition",
-        )
-
-    return serialize_order(db, result, current_user)
+@router.post("/{order_id}/delivery-failed", response_model=OrderResponse)
+def delivery_failed(
+    order_id: int,
+    payload: DeliveryFailedIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_courier),
+):
+    if not payload.called_patient:
+        raise HTTPException(status_code=422, detail="Call the patient before reporting a failed delivery")
+    order = db.query(Order).filter(Order.id == order_id, Order.courier_id == current_user.id).first()
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    deliveries.fail(db, order, payload.reason, payload.note)
+    db.commit()
+    db.refresh(order)
+    return serialize_order(db, order, current_user)

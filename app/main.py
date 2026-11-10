@@ -11,6 +11,8 @@ from app.routers.contracts import router as contracts_router
 from app.routers.coverage import router as coverage_router
 from app.routers.locations import router as locations_router
 from app.routers.payouts import router as payouts_router
+from app.routers.courier_balance import router as courier_balance_router
+from app.routers.admin_dispatch import router as admin_dispatch_router
 from app.routers.admin_payouts import router as admin_payouts_router
 from app.routers.admin_locations import router as admin_locations_router
 from app.routers.admin_2fa import router as admin_2fa_router
@@ -63,6 +65,8 @@ app.include_router(contracts_router)
 app.include_router(coverage_router)
 app.include_router(locations_router)
 app.include_router(payouts_router)
+app.include_router(courier_balance_router)
+app.include_router(admin_dispatch_router)
 app.include_router(admin_payouts_router)
 app.include_router(admin_locations_router)
 app.include_router(admin_2fa_router)

@@ -35,6 +35,7 @@ ORDER_STATUSES = [
     "out_for_delivery",
     "delivered",
     "rejected",
+    "delivery_failed",
 ]
 
 

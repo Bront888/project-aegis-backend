@@ -161,6 +161,9 @@ class OrderResponse(BaseModel):
     delivery_address: str | None = None
     delivery_town: str | None = None
     delivery_town_id: int | None = None
+    # Patient only, while the order is being prepared or delivered (#3 section 6).
+    delivery_code: str | None = None
+    delivery_failed_reason: str | None = None
     items: list[OrderItemOut] | None = None
     subtotal_kobo: int | None = None
     service_fee_kobo: int | None = None

@@ -89,7 +89,8 @@ def test_pharmacist_stats_shape_and_gap_filled_days(client, db, setup):
     assert body["range_days"] == 7
     assert len(body["orders_per_day"]) == 7 and len(body["revenue_per_day"]) == 7
     assert [s["status"] for s in body["status_breakdown"]] == [
-        "pending", "processing", "ready_for_delivery", "out_for_delivery", "delivered", "rejected"]
+        "pending", "processing", "ready_for_delivery", "out_for_delivery", "delivered", "rejected",
+        "delivery_failed"]  # added by #3 section 6
     days = [d["date"] for d in body["orders_per_day"]]
     assert days == sorted(days)
     assert body["orders_per_day"][-1]["orders"] == 1  # today is last

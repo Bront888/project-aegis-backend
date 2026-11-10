@@ -11,8 +11,10 @@ ALLOWED_TRANSITIONS = {
     },
     "out_for_delivery": {
         "delivered",
+        "delivery_failed",
     },
     "delivered": set(),
+    "delivery_failed": set(),
     "rejected": set(),
 }
 

@@ -870,8 +870,9 @@ def complete_delivery(db: Session, order_id: int, current_user: User):
         return "order_not_out_for_delivery"
     if not is_valid_transition(order.status, "delivered"):
         return "invalid_transition"
+    from app.deliveries import record_earning
     order.status = "delivered"
-    create_courier_earning_for_delivery(db, order, current_user)
+    record_earning(db, order, current_user.id, failed=False)
     db.commit()
     db.refresh(order)
     return order
