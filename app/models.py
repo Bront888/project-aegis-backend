@@ -625,3 +625,20 @@ def _payout_events_are_append_only(mapper, connection, target):
 @event.listens_for(CourierLedgerEntry, "before_delete")
 def _ledger_is_append_only(mapper, connection, target):
     raise ValueError("Courier ledger entries cannot be changed or deleted")
+
+
+class TownRequest(Base):
+    """'My town isn't listed' (#10 section 4). The typed name is only a request
+    for an admin; it is never used for orders or coverage."""
+
+    __tablename__ = "town_requests"
+
+    id = mapped_column(Integer, primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    lga_id = mapped_column(ForeignKey("lgas.id"), nullable=False)
+    name = mapped_column(String(80), nullable=False)
+    status = mapped_column(String(10), nullable=False, default="pending")  # pending | added | rejected
+    town_id = mapped_column(ForeignKey("towns.id"), nullable=True)  # set when an admin resolves it
+    resolved_by = mapped_column(ForeignKey("users.id"), nullable=True)
+    resolved_at = mapped_column(DateTime, nullable=True)
+    created_at = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))

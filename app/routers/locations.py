@@ -77,3 +77,71 @@ def town(town_id: int, response: Response, db: Session = Depends(get_db)):
         raise HTTPException(404, "Town not found")
     response.headers["Cache-Control"] = _CACHE
     return town_view(db, t)
+
+
+
+# ---------- "My town isn't listed" (pharmacist or courier applicants) ----------
+
+import time as _time
+from collections import defaultdict as _dd, deque as _dq
+
+from app.models import TownRequest, User
+from app.security import get_current_active_user
+from app.towns import clean_display_name
+
+_req_hits: dict[int, _dq] = _dd(_dq)
+MAX_TOWN_REQUESTS_PER_DAY = 5
+
+
+class TownRequestIn(BaseModel):
+    lga_id: int
+    name: str
+
+
+class TownRequestOut(BaseModel):
+    id: int
+    lga: Ref
+    name: str
+    status: str
+
+
+@router.post("/town-requests", response_model=TownRequestOut, status_code=201)
+def request_town(payload: TownRequestIn, db: Session = Depends(get_db),
+                 user: User = Depends(get_current_active_user)):
+    if user.role not in ("pharmacist", "courier"):
+        raise HTTPException(403, "Insufficient permissions")
+    lga = db.get(Lga, payload.lga_id)
+    if lga is None:
+        raise HTTPException(422, "Choose the LGA from the list")
+    name = clean_display_name(payload.name)
+    if name is None:
+        raise HTTPException(422, "Use 2 to 80 letters, digits, spaces or - . '")
+    now = _time.monotonic()
+    hits = _req_hits[user.id]
+    while hits and now - hits[0] > 86400:
+        hits.popleft()
+    if len(hits) >= MAX_TOWN_REQUESTS_PER_DAY:
+        raise HTTPException(429, "Too many requests, try again later")
+    hits.append(now)
+    existing = (db.query(TownRequest)
+                .filter(TownRequest.user_id == user.id, TownRequest.lga_id == lga.id,
+                        TownRequest.name == name, TownRequest.status == "pending").first())
+    req = existing or TownRequest(user_id=user.id, lga_id=lga.id, name=name, status="pending")
+    if existing is None:
+        db.add(req)
+        db.commit()
+    return {"id": req.id, "lga": {"id": lga.id, "name": lga.name}, "name": req.name, "status": req.status}
+
+
+@router.get("/town-requests/mine", response_model=list[TownRequestOut])
+def my_town_requests(db: Session = Depends(get_db), user: User = Depends(get_current_active_user)):
+    rows = db.query(TownRequest).filter(TownRequest.user_id == user.id).order_by(TownRequest.id.desc()).limit(20).all()
+    out = []
+    for r in rows:
+        lga = db.get(Lga, r.lga_id)
+        out.append({"id": r.id, "lga": {"id": lga.id, "name": lga.name}, "name": r.name, "status": r.status})
+    return out
+
+
+def reset_town_request_limit() -> None:
+    _req_hits.clear()

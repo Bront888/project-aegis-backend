@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 from app.audit import log_admin_action
 from app.dependencies import get_db
 from app.locations import match_existing, migration_report, town_view
-from app.models import Lga, Town, User
+from app.models import Lga, Town, TownRequest, User
+from datetime import datetime, timezone
+from fastapi import Query
 from app.security import require_admin
 from app.towns import clean_display_name, normalize_town, search_key
 
@@ -115,3 +117,54 @@ def run_auto_match(request: Request, db: Session = Depends(get_db), admin: User 
                      summary="Linked exact unique town matches", details=matched, request=request)
     db.commit()
     return matched
+
+
+
+# ---------- town requests ----------
+
+class ResolveIn(BaseModel):
+    action: str  # "added" (with town_id) | "rejected"
+    town_id: int | None = None
+
+
+@router.get("/town-requests")
+def list_town_requests(status: str = Query("pending", pattern="^(pending|added|rejected)$"),
+                       db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    rows = (db.query(TownRequest).filter(TownRequest.status == status)
+            .order_by(TownRequest.created_at, TownRequest.id).limit(200).all())
+    out = []
+    for r in rows:
+        lga = db.get(Lga, r.lga_id)
+        requester = db.get(User, r.user_id)
+        out.append({"id": r.id, "name": r.name, "lga": {"id": lga.id, "name": lga.name},
+                    "state_id": lga.state_id, "requested_by": {"id": requester.id, "name": requester.full_name,
+                                                               "role": requester.role},
+                    "status": r.status, "town_id": r.town_id, "created_at": r.created_at})
+    return out
+
+
+@router.post("/town-requests/{request_id}/resolve")
+def resolve_town_request(request_id: int, payload: ResolveIn, request: Request, db: Session = Depends(get_db),
+                         admin: User = Depends(require_admin)):
+    """Close a request. To add the town, create it first with POST /admin/locations/towns,
+    then resolve with action "added" and its town_id."""
+    req = db.get(TownRequest, request_id)
+    if req is None:
+        raise HTTPException(404, "Request not found")
+    if req.status != "pending":
+        raise HTTPException(409, "This request is already closed")
+    if payload.action == "added":
+        town = db.get(Town, payload.town_id) if payload.town_id else None
+        if town is None or town.lga_id != req.lga_id or not town.active:
+            raise HTTPException(422, "Give the id of an active town in that LGA")
+        req.town_id = town.id
+    elif payload.action != "rejected":
+        raise HTTPException(422, "action must be added or rejected")
+    req.status = payload.action
+    req.resolved_by, req.resolved_at = admin.id, datetime.now(timezone.utc)
+    log_admin_action(db, admin, "location.town_request.resolve", target_type="town_request", target_id=req.id,
+                     summary=f"Town request {payload.action}",
+                     details={"lga_id": req.lga_id, "town_id": req.town_id, "action": payload.action},
+                     request=request)
+    db.commit()
+    return {"id": req.id, "status": req.status, "town_id": req.town_id}

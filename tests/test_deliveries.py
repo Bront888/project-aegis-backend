@@ -259,3 +259,35 @@ def test_dispatch_is_admin_only(client, db, w):
                            json={"courier_id": w["courier"].id}).status_code == 403
         assert client.get("/admin/dispatch", headers=h(u)).status_code == 403
         assert client.get("/admin/couriers", headers=h(u)).status_code == 403
+
+
+# ---------- rider job board ----------
+
+def test_job_board_shows_town_and_earning_but_not_the_address(client, db, w):
+    order = new_order(client, db, w, status="ready_for_delivery", courier=None)
+    order.delivery_town = "Otukpo"
+    db.commit()
+    jobs = client.get("/courier/jobs", headers=h(w["courier"])).json()
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job["order_id"] == order.id and job["delivery_town"] == "Otukpo"
+    assert job["earning_kobo"] == db.get(Order, order.id).courier_payout_kobo
+    assert job["pickup"]["name"] == "Alpha"
+    text = client.get("/courier/jobs", headers=h(w["courier"])).text
+    for secret in ("Hospital Road", "Vitamin C", "pat@x.com", "Patient"):
+        assert secret not in text
+    assert client.get("/courier/jobs", headers=h(w["pending_courier"])).status_code == 403
+    assert client.get("/courier/jobs", headers=h(w["patient"])).status_code == 403
+
+
+def test_accept_once_then_my_deliveries(client, db, w):
+    order = new_order(client, db, w, status="ready_for_delivery", courier=None)
+    assert client.post(f"/orders/{order.id}/accept", headers=h(w["courier"])).status_code == 200
+    r = client.post(f"/orders/{order.id}/accept", headers=h(w["other"]))
+    assert r.status_code == 409 and r.json()["detail"] == "Order already has a courier"
+    assert client.get("/courier/jobs", headers=h(w["other"])).json() == []
+    mine = client.get("/courier/deliveries", headers=h(w["courier"])).json()
+    assert [j["order_id"] for j in mine] == [order.id]
+    assert client.get("/courier/deliveries", headers=h(w["other"])).json() == []
+    assert client.post(f"/orders/{order.id}/start-delivery", headers=h(w["courier"])).json()["status"] == "out_for_delivery"
+    assert client.get(f"/orders/{order.id}", headers=h(w["courier"])).json()["delivery_address"]

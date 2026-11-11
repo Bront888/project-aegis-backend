@@ -79,7 +79,8 @@ def test_server_never_fetches_location_data():
     import pathlib
     for path in ["app/locations.py", "app/routers/locations.py", "app/routers/admin_locations.py", "app/coverage.py"]:
         src = pathlib.Path(path).read_text()
-        for bad in ("requests", "httpx", "urllib", "overpass", "nominatim", "openstreetmap.org"):
+        for bad in ("import requests", "from requests", "httpx", "urllib", "overpass", "nominatim",
+                    "openstreetmap.org", "aiohttp"):
             assert bad not in src, (path, bad)
 
 
@@ -400,3 +401,41 @@ def test_search_ignores_accents(client, db, geo):
     t = town(db, geo["oturkpo"], "Ìbàdàn")
     found = client.get(f"/locations/lgas/{geo['oturkpo'].id}/towns?search=ibadan").json()
     assert {"id": t.id, "name": "Ìbàdàn"} in found
+
+
+def test_429_carries_retry_after(client, geo, monkeypatch):
+    monkeypatch.setattr(config, "PUBLIC_READS_PER_MINUTE", 1)
+    ratelimit.reset()
+    client.get("/locations/states")
+    r = client.get("/locations/states")
+    assert r.status_code == 429 and r.headers["retry-after"] == "60"
+
+
+def test_town_requests(client, geo, db):
+    ph = mk_user(db, "pharmacist", "ph@x.com")
+    url = "/locations/town-requests"
+    body = {"lga_id": geo["oturkpo"].id, "name": "Upu Market"}
+    assert client.post(url, headers=h(geo["patient"]), json=body).status_code == 403
+    assert client.post(url, json=body).status_code == 401
+    r = client.post(url, headers=h(ph), json={**body, "name": "<script>"})
+    assert r.status_code == 422 and "<script>" not in r.text
+    assert client.post(url, headers=h(ph), json={**body, "lga_id": 999999}).status_code == 422
+    first = client.post(url, headers=h(ph), json=body)
+    assert first.status_code == 201 and first.json()["status"] == "pending"
+    assert client.post(url, headers=h(ph), json=body).json()["id"] == first.json()["id"]  # no duplicates
+    codes = [client.post(url, headers=h(ph), json={**body, "name": f"Place {c}"}).status_code for c in "ABCD"]
+    assert codes[-1] == 429
+    assert [x["name"] for x in client.get("/locations/town-requests/mine", headers=h(ph)).json()][-1] == "Upu Market"
+    # the typed name is never a town
+    assert "Upu Market" not in client.get(f"/locations/lgas/{geo['oturkpo'].id}/towns").text
+    ah = h(geo["admin"])
+    listed = client.get("/admin/locations/town-requests", headers=ah).json()
+    rid = [x["id"] for x in listed if x["name"] == "Upu Market"][0]
+    assert client.post(f"/admin/locations/town-requests/{rid}/resolve", headers=ah,
+                       json={"action": "added", "town_id": geo["ikeja_t"].id}).status_code == 422
+    new = client.post("/admin/locations/towns", headers=ah, json={"lga_id": geo["oturkpo"].id, "name": "Upu Market"}).json()
+    r = client.post(f"/admin/locations/town-requests/{rid}/resolve", headers=ah, json={"action": "added", "town_id": new["id"]})
+    assert r.json() == {"id": rid, "status": "added", "town_id": new["id"]}
+    assert client.post(f"/admin/locations/town-requests/{rid}/resolve", headers=ah, json={"action": "rejected"}).status_code == 409
+    assert client.get("/admin/locations/town-requests", headers=h(ph)).status_code == 403
+    assert "location.town_request.resolve" in [e.action for e in db.query(AdminAuditLog).all()]

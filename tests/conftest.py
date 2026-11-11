@@ -64,3 +64,10 @@ def _reset_public_read_limit():
     from app import ratelimit
     ratelimit.reset()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _reset_town_request_limit():
+    from app.routers import locations
+    locations.reset_town_request_limit()
+    yield

@@ -12,6 +12,7 @@ from app.routers.coverage import router as coverage_router
 from app.routers.locations import router as locations_router
 from app.routers.payouts import router as payouts_router
 from app.routers.courier_balance import router as courier_balance_router
+from app.routers.courier_jobs import router as courier_jobs_router
 from app.routers.admin_dispatch import router as admin_dispatch_router
 from app.routers.admin_payouts import router as admin_payouts_router
 from app.routers.admin_locations import router as admin_locations_router
@@ -66,6 +67,7 @@ app.include_router(coverage_router)
 app.include_router(locations_router)
 app.include_router(payouts_router)
 app.include_router(courier_balance_router)
+app.include_router(courier_jobs_router)
 app.include_router(admin_dispatch_router)
 app.include_router(admin_payouts_router)
 app.include_router(admin_locations_router)
@@ -82,3 +84,18 @@ def root():
 @app.get("/health")
 def health_check():
     return {"status": "healthy"}
+
+
+
+# Every 429 tells the client when to try again.
+from fastapi.exception_handlers import http_exception_handler as _default_http_handler  # noqa: E402
+from starlette.exceptions import HTTPException as _StarletteHTTPException  # noqa: E402
+
+
+@app.exception_handler(_StarletteHTTPException)
+async def _retry_after_on_429(request, exc):
+    if exc.status_code == 429:
+        headers = dict(exc.headers or {})
+        headers.setdefault("Retry-After", "60")
+        exc.headers = headers
+    return await _default_http_handler(request, exc)

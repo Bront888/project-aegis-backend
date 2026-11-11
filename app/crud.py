@@ -779,8 +779,15 @@ def assign_courier(db: Session, order_id: int, current_user: User):
         return "order_not_ready"
     if order.courier_id is not None:
         return "order_already_assigned"
-    order.courier_id = current_user.id
+    # Atomic claim: two riders accepting at once cannot both win.
+    claimed = (
+        db.query(Order)
+        .filter(Order.id == order_id, Order.status == "ready_for_delivery", Order.courier_id.is_(None))
+        .update({Order.courier_id: current_user.id}, synchronize_session=False)
+    )
     db.commit()
+    if claimed != 1:
+        return "order_already_assigned"
     db.refresh(order)
     return order
 
