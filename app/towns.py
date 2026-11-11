@@ -39,3 +39,9 @@ def clean_display_name(value: str) -> str | None:
     if not re.search(r"[^\W\d_]", text):  # at least one letter
         return None
     return text
+
+
+def search_key(value: str) -> str:
+    """Normalised and without accents, for search only ("ibadan" finds "Ìbàdàn")."""
+    text = unicodedata.normalize("NFKD", normalize_town(value))
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Mn")

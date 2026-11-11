@@ -555,6 +555,7 @@ class Town(Base):
     lga_id = mapped_column(ForeignKey("lgas.id"), nullable=False, index=True)
     name = mapped_column(String(80), nullable=False)
     normalised_name = mapped_column(String(80), nullable=False, index=True)
+    search_name = mapped_column(String(80), nullable=True)  # accents removed, for search only
     source = mapped_column(String(10), nullable=False, default="osm")  # "osm" | "admin"
     active = mapped_column(Boolean, nullable=False, default=True)
     lat = mapped_column(Float, nullable=True)

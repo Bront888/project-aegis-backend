@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 from app.towns import clean_display_name  # noqa: E402  same rules as admin input
 
 OUT = ROOT / "app" / "data" / "locations"
-RANK = {"city": 3, "town": 2, "village": 1}
+RANK = {"city": 4, "town": 3, "suburb": 2, "village": 1}
 MAX_CSV_BYTES = 200 * 1024 * 1024
 
 

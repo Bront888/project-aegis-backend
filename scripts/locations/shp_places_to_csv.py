@@ -11,7 +11,9 @@ import sys
 
 import shapefile
 
-KEEP = {"city", "town", "village"}
+KEEP = {"city", "town", "village", "suburb"}  # suburbs: urban LGAs (Mushin, Ibadan North) have no other places
+# Geofabrik tags Abuja as "national_capital"; it is a city.
+RENAME = {"national_capital": "city"}
 
 
 def main(shp_path: str, out_path: str) -> None:
@@ -24,6 +26,7 @@ def main(shp_path: str, out_path: str) -> None:
         for shape_rec in reader.iterShapeRecords():
             rec = dict(zip(fields, shape_rec.record))
             place = (rec.get("fclass") or "").strip()
+            place = RENAME.get(place, place)
             name = (rec.get("name") or "").strip()
             if place not in KEEP or not name or not shape_rec.shape.points:
                 continue

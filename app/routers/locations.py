@@ -8,7 +8,7 @@ from app.dependencies import get_db
 from app.locations import town_view
 from app.models import Lga, State, Town
 from app.ratelimit import public_read_limit
-from app.towns import normalize_town
+from app.towns import search_key
 
 router = APIRouter(prefix="/locations", tags=["Locations"], dependencies=[Depends(public_read_limit)])
 
@@ -61,10 +61,10 @@ def towns(
         raise HTTPException(422, f"search must be at most {MAX_SEARCH} characters")
     q = db.query(Town).filter(Town.lga_id == lga_id, Town.active.is_(True))
     if search:
-        needle = normalize_town(search)
+        needle = search_key(search)
         # Compared as data: escape LIKE wildcards so they match literally.
         needle = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        q = q.filter(Town.normalised_name.like(f"%{needle}%", escape="\\"))
+        q = q.filter(Town.search_name.like(f"%{needle}%", escape="\\"))
     else:
         response.headers["Cache-Control"] = _CACHE
     return [{"id": t.id, "name": t.name} for t in q.order_by(Town.normalised_name).limit(500).all()]

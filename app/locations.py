@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.models import Lga, Pharmacy, PharmacyServiceArea, State, Town
-from app.towns import normalize_town
+from app.towns import normalize_town, search_key
 
 DATA_DIR = Path(__file__).resolve().parent / "data" / "locations"
 CHAIN_ERROR = "Choose your state, LGA and town from the list"
@@ -46,7 +46,8 @@ def load_reference_data(db: Session, include_towns: bool = True) -> dict:
         for row in read_data("ng_towns.json"):
             if row["id"] not in have:
                 db.add(Town(id=row["id"], lga_id=row["lga_id"], name=row["name"],
-                            normalised_name=normalize_town(row["name"]), source="osm", active=True,
+                            normalised_name=normalize_town(row["name"]), search_name=search_key(row["name"]),
+                            source="osm", active=True,
                             lat=row.get("lat"), lng=row.get("lng")))
                 counts["towns"] += 1
         db.flush()

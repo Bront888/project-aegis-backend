@@ -11,7 +11,7 @@ from app.models import (
     PharmacyServiceArea, State, Town, User,
 )
 from app.security import create_access_token, hash_password
-from app.towns import NOT_COVERED, normalize_town
+from app.towns import NOT_COVERED, normalize_town, search_key
 
 ADDRESS = "12 Hospital Road, Otukpo, Benue"
 
@@ -29,7 +29,8 @@ def mk_user(db, role, email, **kw):
 
 
 def town(db, lga, name, active=True):
-    t = Town(lga_id=lga.id, name=name, normalised_name=normalize_town(name), source="osm", active=active)
+    t = Town(lga_id=lga.id, name=name, normalised_name=normalize_town(name), search_name=search_key(name),
+             source="osm", active=active)
     db.add(t)
     db.commit()
     return t
@@ -377,3 +378,25 @@ def test_public_pharmacy_list_hides_commission(client, geo, db):
     assert "commission" not in body
     assert "commission" not in client.get("/pharmacies/1").text
     assert client.get("/search?city=%25").json() == []  # wildcard is literal
+
+
+def test_committed_town_list(client, db):
+    towns = json.load(open(DATA_DIR / "ng_towns.json"))
+    lgas = {l["id"]: l for l in json.load(open(DATA_DIR / "ng_lgas.json"))}
+    states = {s["id"]: s["name"] for s in json.load(open(DATA_DIR / "ng_states.json"))}
+    assert len(towns) > 15000
+    assert len({t["id"] for t in towns}) == len(towns)
+    assert len({(t["lga_id"], normalize_town(t["name"])) for t in towns}) == len(towns)
+    assert all(t["lga_id"] in lgas for t in towns)
+    where = {(t["name"], lgas[t["lga_id"]]["name"], states[lgas[t["lga_id"]]["state_id"]]) for t in towns}
+    for expected in [("Otukpo", "Oturkpo", "Benue"), ("Makurdi", "Makurdi", "Benue"), ("Ikeja", "Ikeja", "Lagos"),
+                     ("Ugbokolo", "Okpokwu", "Benue"), ("Kaduna", "Kaduna North", "Kaduna")]:
+        assert expected in where, expected
+    sources = json.load(open(DATA_DIR / "SOURCES.json"))
+    assert "ODbL" in sources["towns"]["licence"]
+
+
+def test_search_ignores_accents(client, db, geo):
+    t = town(db, geo["oturkpo"], "Ìbàdàn")
+    found = client.get(f"/locations/lgas/{geo['oturkpo'].id}/towns?search=ibadan").json()
+    assert {"id": t.id, "name": "Ìbàdàn"} in found

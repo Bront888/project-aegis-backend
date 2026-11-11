@@ -5,5 +5,35 @@
   "adm1_sha256": "64fa218ac3d453cc1e66412ff461c5dfa1a4a1ade0da93b239a9891b587d28f9",
   "adm2_sha256": "bef7f2cfa45e012f4772eaa61c7b99e5188aeba4d5c6badae7e9f9aae8c02fcd",
   "review_notes": []
+ },
+ "towns": {
+  "source": "OpenStreetMap contributors, Overpass export of place=city|town|village nodes in Nigeria",
+  "licence": "ODbL 1.0 (credit: (c) OpenStreetMap contributors)",
+  "csv_sha256": "ca4dd64abde3c7e4d998be2794a7b68bf06fea65348b673aeb73c162da6e8041",
+  "towns": 17094,
+  "by_place": {
+   "village": 15791,
+   "city": 75,
+   "town": 862,
+   "suburb": 366
+  },
+  "skipped": {
+   "not inside exactly one LGA": 273,
+   "duplicate name in the same LGA (kept the larger place)": 283,
+   "name breaks the rules (script, symbols, length)": 69
+  },
+  "lgas_without_towns": [
+   "Osisioma Ngwa (1)",
+   "Ehime-Mbano (17)",
+   "Kaugama (18)",
+   "Okene (23)",
+   "Ilorin South (24)",
+   "Ilesha East (30)",
+   "Orolu (30)",
+   "Ibadan North (31)",
+   "Ibadan North East (31)",
+   "Langtang South (32)",
+   "Sokoto North (34)"
+  ]
  }
 }

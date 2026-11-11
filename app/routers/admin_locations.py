@@ -9,7 +9,7 @@ from app.dependencies import get_db
 from app.locations import match_existing, migration_report, town_view
 from app.models import Lga, Town, User
 from app.security import require_admin
-from app.towns import clean_display_name, normalize_town
+from app.towns import clean_display_name, normalize_town, search_key
 
 router = APIRouter(prefix="/admin/locations", tags=["Admin Locations"])
 
@@ -62,7 +62,7 @@ def create_town(payload: TownCreate, request: Request, db: Session = Depends(get
     if _clash(db, payload.lga_id, normalize_town(name)):
         raise HTTPException(409, "This town already exists in that LGA")
     town = Town(lga_id=payload.lga_id, name=name, normalised_name=normalize_town(name),
-                source="admin", active=True)
+                search_name=search_key(name), source="admin", active=True)
     db.add(town)
     db.flush()
     log_admin_action(db, admin, "location.town.create", target_type="town", target_id=town.id,
@@ -86,7 +86,7 @@ def update_town(town_id: int, payload: TownUpdate, request: Request, db: Session
             raise HTTPException(422, NAME_RULE)
         if _clash(db, town.lga_id, normalize_town(name), exclude_id=town.id):
             raise HTTPException(409, "This town already exists in that LGA")
-        town.name, town.normalised_name = name, normalize_town(name)
+        town.name, town.normalised_name, town.search_name = name, normalize_town(name), search_key(name)
     if payload.active is not None:
         town.active = payload.active
     db.flush()
