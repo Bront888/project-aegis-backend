@@ -222,3 +222,11 @@ PAYOUT_RESOLVE_PER_HOUR = int(os.getenv("PAYOUT_RESOLVE_PER_HOUR", "10"))
 # Owner alert for every payout-account change (last four digits only).
 OWNER_ALERT_EMAIL = os.getenv("OWNER_ALERT_EMAIL", "").strip()
 COMMISSION_MAX_BPS = 3000
+
+# Where Paystack sends the patient after paying (the website's return page,
+# e.g. https://osbront.com/payment/return). https only; unset keeps
+# Paystack's dashboard setting. Set by the owner, never by a client.
+_callback = os.getenv("PAYSTACK_CALLBACK_URL", "").strip()
+if _callback and not (_callback.startswith("https://") or _callback.startswith("http://localhost")):
+    raise RuntimeError("PAYSTACK_CALLBACK_URL must be https")
+PAYSTACK_CALLBACK_URL = _callback

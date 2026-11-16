@@ -1,6 +1,11 @@
 import httpx
 
 from app.config import PAYSTACK_SECRET_KEY
+from app import config as _config
+
+
+def _callback_url() -> str | None:
+    return _config.PAYSTACK_CALLBACK_URL or None
 from app.payments.providers.base import PaymentIntent, PaymentProviderError, ProviderResult
 
 
@@ -41,6 +46,8 @@ class PaystackProvider:
                     "currency": intent.currency,
                     "email": intent.customer_email,
                     "reference": intent.reference,
+                    # Server-set return page (never from the client, so no open redirect).
+                    **({"callback_url": _callback_url()} if _callback_url() else {}),
                     **({"subaccount": intent.subaccount_code,
                         "transaction_charge": intent.transaction_charge_kobo,
                         "bearer": "account"} if intent.subaccount_code else {}),
