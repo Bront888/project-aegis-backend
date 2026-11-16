@@ -109,3 +109,15 @@ def area_for(db: Session, pharmacy_id: int, town: str) -> PharmacyServiceArea | 
                 PharmacyServiceArea.town == normalize_town(town))
         .first()
     )
+
+
+def any_open_serving(db: Session, town_id: int) -> bool:
+    from app.models import Pharmacy
+    from app.opening import open_now_filter
+    return db.query(
+        exists().where(
+            Pharmacy.id.in_(pharmacies_serving_town_id(town_id)),
+            Pharmacy.id.in_(buyable_pharmacy_ids()),
+            open_now_filter(),
+        )
+    ).scalar()

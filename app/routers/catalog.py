@@ -5,10 +5,12 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.catalog_schemas import (
+    MAX_PRICE_KOBO,
     MedicineDetail,
     MedicineListItem,
     MedicineListResponse,
     Offer,
+    OfferListResponse,
     PharmacyCatalogItem,
     PharmacyCatalogResponse,
 )
@@ -173,6 +175,7 @@ def get_medicine(
                 city=pharmacy.city,
                 price_kobo=inv.price_kobo,
                 stock_quantity=inv.stock_quantity,
+                is_open=pharmacy.is_open,
             )
             for inv, pharmacy in offers
         ],
@@ -223,3 +226,54 @@ def pharmacy_catalog(
             for inv, m in rows
         ],
     )
+
+
+
+LOW_STOCK_AT = 5  # stock_level "low" at or below this; exact counts are not shown
+
+
+@router.get("/catalog/offers", response_model=OfferListResponse)
+def list_offers(
+    search: str | None = Query(None, max_length=MAX_SEARCH_LENGTH),
+    category: str | None = Query(None, max_length=60),
+    town_id: int | None = Query(None, ge=1),
+    open_now: bool | None = None,
+    requires_prescription: bool | None = None,
+    in_stock: bool | None = None,  # every listed offer is in stock; kept for clients that send it
+    min_price_kobo: int | None = Query(None, ge=0, le=MAX_PRICE_KOBO),
+    max_price_kobo: int | None = Query(None, ge=0, le=MAX_PRICE_KOBO),
+    sort: str = Query("price", pattern="^(price|name)$"),
+    limit: int = Query(20, ge=1, le=50),
+    offset: int = Query(0, ge=0, le=10_000),
+    db: Session = Depends(get_db),
+):
+    """One row per medicine and pharmacy that can be bought today."""
+    from app.opening import open_now_filter
+
+    filters = [*_purchasable(), *_search_filters(search, category, requires_prescription)]
+    if town_id is not None:
+        filters.append(PharmacyInventory.pharmacy_id.in_(pharmacies_serving_town_id(town_id)))
+    if open_now is True:
+        filters.append(open_now_filter())
+    elif open_now is False:
+        filters.append(~open_now_filter())
+    if min_price_kobo is not None:
+        filters.append(PharmacyInventory.price_kobo >= min_price_kobo)
+    if max_price_kobo is not None:
+        filters.append(PharmacyInventory.price_kobo <= max_price_kobo)
+
+    base = (db.query(PharmacyInventory, Medicine, Pharmacy)
+            .join(Medicine, Medicine.id == PharmacyInventory.medicine_id)
+            .join(Pharmacy, Pharmacy.id == PharmacyInventory.pharmacy_id)
+            .filter(*filters))
+    total = base.count()
+    order = ((PharmacyInventory.price_kobo, func.lower(Medicine.name)) if sort == "price"
+             else (func.lower(Medicine.name), PharmacyInventory.price_kobo))
+    rows = base.order_by(*order, PharmacyInventory.id).limit(limit).offset(offset).all()
+    return {"total": total, "items": [{
+        "medicine_id": m.id, "name": m.name, "generic_name": m.generic_name, "strength": m.strength,
+        "dosage_form": m.dosage_form, "pack": m.pack, "requires_prescription": m.requires_prescription,
+        "category": m.category, "pharmacy_id": p.id, "pharmacy_name": p.name, "town": p.city,
+        "town_id": p.town_id, "price_kobo": inv.price_kobo,
+        "stock_level": "low" if inv.stock_quantity <= LOW_STOCK_AT else "in", "is_open": p.is_open,
+    } for inv, m, p in rows]}

@@ -71,3 +71,10 @@ def _reset_town_request_limit():
     from app.routers import locations
     locations.reset_town_request_limit()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _reset_opening_limit():
+    from app.routers import opening
+    opening.reset_throttle()
+    yield

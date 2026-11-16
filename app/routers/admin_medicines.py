@@ -28,7 +28,7 @@ MAX_IMPORT_BYTES = 1_000_000
 MAX_IMPORT_ROWS = 2000
 IMPORT_COLUMNS = {
     "name", "generic_name", "category", "strength",
-    "dosage_form", "description", "requires_prescription",
+    "dosage_form", "description", "requires_prescription", "pack",
 }
 _TRUE = {"true", "yes", "1", "y"}
 _FALSE = {"false", "no", "0", "n"}
@@ -178,6 +178,7 @@ async def import_medicines(
             data = {k: cells.get(k, "") for k in IMPORT_COLUMNS if k != "requires_prescription"}
             data["generic_name"] = data["generic_name"] or None
             data["description"] = data["description"] or None
+            data["pack"] = data["pack"] or None
             data["category"] = data["category"] or "General"
             item = MedicineCreate(
                 **data,

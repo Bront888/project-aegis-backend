@@ -262,6 +262,7 @@ class PharmacyResponse(BaseModel):
     state_id: int | None = None
     lga_id: int | None = None
     town_id: int | None = None
+    is_open: bool = True
 
     model_config = ConfigDict(from_attributes=True)
 

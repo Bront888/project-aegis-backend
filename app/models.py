@@ -9,6 +9,7 @@ from sqlalchemy import (
     String,
     Index,
     Text,
+    Time,
     UniqueConstraint,
     event,
     text as sa_text,
@@ -103,6 +104,17 @@ class Pharmacy(Base):
     # before launch_commission_until (Lagos date). Frozen on each order.
     launch_commission_bps = mapped_column(Integer, nullable=True)
     launch_commission_until = mapped_column(Date, nullable=True)
+    # Open/closed toggle (16 Nov). Effective state: open_flag and not past
+    # open_until. open_until is set from auto_close_time (Lagos) when opened.
+    open_flag = mapped_column(Boolean, nullable=False, default=True, server_default=sa_text("true"))
+    open_until = mapped_column(DateTime, nullable=True)
+    auto_close_time = mapped_column(Time, nullable=True)
+    open_changed_at = mapped_column(DateTime, nullable=True)
+
+    @property
+    def is_open(self) -> bool:
+        from app.opening import is_open
+        return is_open(self)
     # Location picked from the list (contract update #10). `city` stays for old
     # screens and is set from the town's name once a town is chosen.
     state_id = mapped_column(ForeignKey("states.id"), nullable=True)
@@ -378,6 +390,7 @@ class Medicine(Base):
     strength = mapped_column(String, nullable=False, default="")
     dosage_form = mapped_column(String, nullable=False, default="")
     description = mapped_column(String, nullable=True)
+    pack = mapped_column(String(60), nullable=True)  # e.g. "Pack of 10 tablets"
     # Fail-safe: prescription required unless an admin explicitly says otherwise.
     requires_prescription = mapped_column(Boolean, nullable=False, default=True)
     is_active = mapped_column(Boolean, nullable=False, default=True)
@@ -642,3 +655,23 @@ class TownRequest(Base):
     resolved_by = mapped_column(ForeignKey("users.id"), nullable=True)
     resolved_at = mapped_column(DateTime, nullable=True)
     created_at = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class PharmacyOpenEvent(Base):
+    """Append-only: who opened or closed a pharmacy, and when."""
+
+    __tablename__ = "pharmacy_open_events"
+
+    id = mapped_column(Integer, primary_key=True)
+    pharmacy_id = mapped_column(ForeignKey("pharmacies.id"), nullable=False, index=True)
+    actor_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    actor_role = mapped_column(String(20), nullable=False)
+    action = mapped_column(String(20), nullable=False)  # open | close | hours
+    auto_close_time = mapped_column(Time, nullable=True)
+    created_at = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+@event.listens_for(PharmacyOpenEvent, "before_update")
+@event.listens_for(PharmacyOpenEvent, "before_delete")
+def _open_events_are_append_only(mapper, connection, target):
+    raise ValueError("Opening history cannot be changed or deleted")

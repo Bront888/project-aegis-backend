@@ -70,6 +70,10 @@ def create_checkout(db: Session, patient: User, pharmacy_id: int, delivery_addre
             payout_ready_pharmacy_ids().where(PayoutAccount.pharmacy_id == pharmacy.id).exists()).scalar():
         raise CheckoutError("pharmacy_not_ready", "This pharmacy cannot take orders yet")
 
+    from app.opening import CLOSED, is_open
+    if not is_open(pharmacy):
+        raise CheckoutError("pharmacy_closed", CLOSED)
+
     town_display = None
     town_id = None
     if delivery_town_id is not None:

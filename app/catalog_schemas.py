@@ -30,8 +30,9 @@ class MedicineBase(BaseModel):
     strength: Short = ""
     dosage_form: Short = ""
     description: Desc | None = None
+    pack: Short | None = None  # e.g. "Pack of 10 tablets"
 
-    @field_validator("name", "generic_name", "category", "strength", "dosage_form", "description")
+    @field_validator("name", "generic_name", "category", "strength", "dosage_form", "description", "pack")
     @classmethod
     def _safe(cls, value):
         return reject_unsafe_text(value)
@@ -49,10 +50,11 @@ class MedicineUpdate(BaseModel):
     strength: Short | None = None
     dosage_form: Short | None = None
     description: Desc | None = None
+    pack: Short | None = None
     requires_prescription: bool | None = None
     is_active: bool | None = None
 
-    @field_validator("name", "generic_name", "category", "strength", "dosage_form", "description")
+    @field_validator("name", "generic_name", "category", "strength", "dosage_form", "description", "pack")
     @classmethod
     def _safe(cls, value):
         return reject_unsafe_text(value)
@@ -66,6 +68,7 @@ class MedicineAdminResponse(BaseModel):
     strength: str
     dosage_form: str
     description: str | None
+    pack: str | None = None
     requires_prescription: bool
     is_active: bool
     created_at: datetime
@@ -97,6 +100,30 @@ class Offer(BaseModel):
     city: str
     price_kobo: int
     stock_quantity: int
+    is_open: bool = True
+
+
+class OfferRow(BaseModel):
+    medicine_id: int
+    name: str
+    generic_name: str | None
+    strength: str
+    dosage_form: str
+    pack: str | None
+    requires_prescription: bool
+    category: str
+    pharmacy_id: int
+    pharmacy_name: str
+    town: str
+    town_id: int | None
+    price_kobo: int
+    stock_level: str  # "in" | "low"
+    is_open: bool
+
+
+class OfferListResponse(BaseModel):
+    items: list[OfferRow]
+    total: int
 
 
 class MedicineDetail(BaseModel):

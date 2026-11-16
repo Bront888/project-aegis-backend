@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app import config
-from app.coverage import covered_towns, is_covered, is_covered_id
+from app.coverage import any_open_serving, covered_towns, is_covered, is_covered_id
 from app.locations import CHAIN_ERROR
 from app.dependencies import get_db
 from app.ratelimit import public_read_limit
@@ -28,6 +28,7 @@ class Town(BaseModel):
 
 class CoverageCheck(BaseModel):
     covered: bool
+    open_now: bool | None = None  # with town_id: is any pharmacy serving it open now
 
 
 @router.get("/towns", response_model=list[Town])
@@ -35,14 +36,15 @@ def towns(db: Session = Depends(get_db)):
     return covered_towns(db, include_legacy=not config.REQUIRE_TOWN_IDS)
 
 
-@router.get("/check", response_model=CoverageCheck)
+@router.get("/check", response_model=CoverageCheck, response_model_exclude_none=True)
 def check(
     town_id: int | None = Query(None, ge=1),
     town: str | None = Query(None),
     db: Session = Depends(get_db),
 ):
     if town_id is not None:
-        return CoverageCheck(covered=is_covered_id(db, town_id))
+        covered = is_covered_id(db, town_id)
+        return CoverageCheck(covered=covered, open_now=covered and any_open_serving(db, town_id))
     if town is None:
         return CoverageCheck(covered=False)
     if config.REQUIRE_TOWN_IDS:

@@ -42,6 +42,7 @@ _CHECKOUT_STATUS = {
     "not_covered": 422,
     "bad_location": 422,
     "pharmacy_not_ready": 409,
+    "pharmacy_closed": 409,
 }
 
 

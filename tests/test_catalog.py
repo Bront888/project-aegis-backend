@@ -90,7 +90,8 @@ def test_public_catalog_needs_no_auth_and_exposes_no_pharmacy_secrets(client, db
     _stock(db, world["a"], m)
     detail = client.get(f"/catalog/medicines/{m.id}").json()
     assert set(detail["offers"][0]) == {
-        "pharmacy_id", "pharmacy_name", "city", "price_kobo", "stock_quantity"}
+        "pharmacy_id", "pharmacy_name", "city", "price_kobo", "stock_quantity",
+        "is_open"}  # open/closed added 16 Nov (public by design)
 
 
 def test_from_price_is_cheapest_and_counts_pharmacies(client, db, world):

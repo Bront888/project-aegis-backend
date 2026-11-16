@@ -246,9 +246,9 @@ def test_coverage_and_catalog_by_id(client, shop):
     towns = client.get("/coverage/towns").json()
     assert [(t["id"], t["display_name"], t["lga"]["name"], t["state"]["name"]) for t in towns] == [
         (shop["makurdi_t"].id, "Makurdi", "Makurdi", "Benue"), (shop["otukpo"].id, "Otukpo", "Oturkpo", "Benue")]
-    assert client.get(f"/coverage/check?town_id={shop['otukpo'].id}").json() == {"covered": True}
-    assert client.get(f"/coverage/check?town_id={shop['ikeja_t'].id}").json() == {"covered": False}
-    assert client.get("/coverage/check?town_id=999999").json() == {"covered": False}
+    assert client.get(f"/coverage/check?town_id={shop['otukpo'].id}").json()["covered"] is True
+    assert client.get(f"/coverage/check?town_id={shop['ikeja_t'].id}").json()["covered"] is False
+    assert client.get(f"/coverage/check?town_id=999999").json()["covered"] is False
     items = client.get(f"/catalog/medicines?town_id={shop['otukpo'].id}").json()["items"]
     assert items[0]["pharmacies_available"] == 1
     assert client.get(f"/catalog/medicines?town_id={shop['ikeja_t'].id}").json() == {"items": [], "total": 0}
@@ -263,7 +263,7 @@ def test_hidden_town_not_offered_but_old_orders_unchanged(client, shop, db):
     r = client.put(f"/admin/locations/towns/{shop['otukpo'].id}", headers=shop["ah"], json={"active": False})
     assert r.status_code == 200 and r.json()["active"] is False
     assert {"id": shop["otukpo"].id, "name": "Otukpo"} not in client.get(f"/locations/lgas/{shop['oturkpo'].id}/towns").json()
-    assert client.get(f"/coverage/check?town_id={shop['otukpo'].id}").json() == {"covered": False}
+    assert client.get(f"/coverage/check?town_id={shop['otukpo'].id}").json()["covered"] is False
     assert shop["otukpo"].id not in [t["id"] for t in client.get("/coverage/towns").json()]
     r = client.post("/orders/checkout", headers=p, json=order_body(shop, shop["a"], delivery_town_id=shop["otukpo"].id))
     assert r.status_code == 422
