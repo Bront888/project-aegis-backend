@@ -78,3 +78,10 @@ def _reset_opening_limit():
     from app.routers import opening
     opening.reset_throttle()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _reset_waitlist_limit():
+    from app import waitlist
+    waitlist.reset_throttle()
+    yield

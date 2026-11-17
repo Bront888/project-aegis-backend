@@ -675,3 +675,30 @@ class PharmacyOpenEvent(Base):
 @event.listens_for(PharmacyOpenEvent, "before_delete")
 def _open_events_are_append_only(mapper, connection, target):
     raise ValueError("Opening history cannot be changed or deleted")
+
+
+class WaitlistEntry(Base):
+    """'Tell me when you arrive' (#8 section 2). Never returned by a public
+    endpoint. The contact is kept only with consent, encrypted at rest, and
+    matched by a keyed fingerprint so duplicates are ignored without
+    decrypting."""
+
+    __tablename__ = "waitlist_entries"
+    __table_args__ = (
+        Index("uq_waitlist_place_contact", "place_key", "contact_fp", unique=True,
+              postgresql_where=sa_text("contact_fp IS NOT NULL"),
+              sqlite_where=sa_text("contact_fp IS NOT NULL")),
+        Index("ix_waitlist_place", "place_key"),
+    )
+
+    id = mapped_column(Integer, primary_key=True)
+    state_id = mapped_column(ForeignKey("states.id"), nullable=False)
+    lga_id = mapped_column(ForeignKey("lgas.id"), nullable=False)
+    town_id = mapped_column(ForeignKey("towns.id"), nullable=True)  # null when not listed
+    typed_town = mapped_column(String(80), nullable=True)  # "My town isn't listed"
+    place_key = mapped_column(String(120), nullable=False)  # t:<town_id> or n:<lga_id>:<key>
+    role = mapped_column(String(10), nullable=True)  # patient | pharmacy | rider
+    contact_type = mapped_column(String(5), nullable=True)  # phone | email
+    contact_enc = mapped_column(Text, nullable=True)
+    contact_fp = mapped_column(String(64), nullable=True)
+    created_at = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))

@@ -249,3 +249,18 @@ def _min_version(name: str) -> str:
 
 MIN_APP_VERSION_ANDROID = _min_version("MIN_APP_VERSION_ANDROID")
 MIN_APP_VERSION_IOS = _min_version("MIN_APP_VERSION_IOS")
+
+# ---- Waiting list "Tell me when you arrive" (#8 section 2) ----
+# Bot check: Cloudflare Turnstile. Unset: the waiting list answers 503 in
+# production (fails closed) and skips the check elsewhere. Cloudflare's
+# public test secrets (always pass / always fail) are refused in production.
+TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
+if APP_ENV == "production" and TURNSTILE_SECRET_KEY.startswith(("1x0000", "2x0000", "3x0000")):
+    raise RuntimeError("TURNSTILE_SECRET_KEY is a Cloudflare test key")
+WAITLIST_PER_HOUR = int(os.getenv("WAITLIST_PER_HOUR", "5"))  # per IP, placeholder
+WAITLIST_RETENTION_DAYS = int(os.getenv("WAITLIST_RETENTION_DAYS", "365"))  # placeholder
+# Admin accounts (by email) allowed to export waiting-list contacts.
+# Empty: nobody can export.
+OWNER_ADMIN_EMAILS = frozenset(
+    e.strip().lower() for e in os.getenv("OWNER_ADMIN_EMAILS", "").split(",") if e.strip()
+)
