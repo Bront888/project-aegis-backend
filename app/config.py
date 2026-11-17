@@ -1,4 +1,5 @@
 import os
+import re
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -230,3 +231,21 @@ _callback = os.getenv("PAYSTACK_CALLBACK_URL", "").strip()
 if _callback and not (_callback.startswith("https://") or _callback.startswith("http://localhost")):
     raise RuntimeError("PAYSTACK_CALLBACK_URL must be https")
 PAYSTACK_CALLBACK_URL = _callback
+
+# ---- Minimum supported app version (GET /app/min-version) ----
+# Oldest mobile build still supported, per platform. Raise by changing the
+# environment variable (no code change). Strict X.Y.Z so a typo cannot lock
+# every user out: a bad value stops the server from starting, and Render
+# keeps the previous version running.
+_SEMVER = re.compile(r"^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$")
+
+
+def _min_version(name: str) -> str:
+    value = os.getenv(name, "1.0.0").strip()
+    if not _SEMVER.match(value):
+        raise RuntimeError(f"{name} must look like 1.2.3")
+    return value
+
+
+MIN_APP_VERSION_ANDROID = _min_version("MIN_APP_VERSION_ANDROID")
+MIN_APP_VERSION_IOS = _min_version("MIN_APP_VERSION_IOS")

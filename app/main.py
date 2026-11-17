@@ -14,6 +14,7 @@ from app.routers.payouts import router as payouts_router
 from app.routers.courier_balance import router as courier_balance_router
 from app.routers.courier_jobs import router as courier_jobs_router
 from app.routers.opening import router as opening_router
+from app.routers.app_info import router as app_info_router
 from app.routers.admin_dispatch import router as admin_dispatch_router
 from app.routers.admin_payouts import router as admin_payouts_router
 from app.routers.admin_locations import router as admin_locations_router
@@ -76,6 +77,7 @@ app.include_router(admin_locations_router)
 app.include_router(admin_2fa_router)
 app.include_router(admin_payments_router)
 app.include_router(webhooks.router)
+app.include_router(app_info_router)
 
 
 @app.get("/")
