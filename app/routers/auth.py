@@ -1,6 +1,7 @@
 import time
 from collections import defaultdict, deque
 
+from app.prelaunch import admin_only_refusal
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
@@ -59,7 +60,7 @@ def refresh_session(payload: RefreshRequest, db: Session = Depends(get_db)):
         raise _unauthorized()
 
     user = db.query(User).filter(User.email == claims.get("sub")).first()
-    if user is None or user.role != claims.get("role"):
+    if user is None or user.role != claims.get("role") or admin_only_refusal(user.role):
         raise _unauthorized()
     # A password change/reset invalidates all earlier refresh tokens.
     if claims.get("pv") != password_version(user):

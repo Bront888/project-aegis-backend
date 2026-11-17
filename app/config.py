@@ -264,3 +264,9 @@ WAITLIST_RETENTION_DAYS = int(os.getenv("WAITLIST_RETENTION_DAYS", "365"))  # pl
 OWNER_ADMIN_EMAILS = frozenset(
     e.strip().lower() for e in os.getenv("OWNER_ADMIN_EMAILS", "").split(",") if e.strip()
 )
+
+# ---- Pre-launch mode ----
+# Public before launch: only the town lists and the waiting list, plus
+# admin sign-in and the admin screens for them. Every other route answers
+# 404 and only admin accounts can sign in. Turn off at launch.
+PRELAUNCH_MODE = os.getenv("PRELAUNCH_MODE", "false").strip().lower() == "true"

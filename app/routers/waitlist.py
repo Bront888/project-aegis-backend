@@ -74,18 +74,19 @@ async def join_waitlist(request: Request, db: Session = Depends(get_db)):
             raise HTTPException(422, NAME_RULE)
         state, town, place_key = db.get(State, state_id), None, f"n:{lga.id}:{search_key(typed)}"[:120]
 
-    contact_type = contact_enc = contact_fp = None
-    if contact is not None and contact.strip():
-        contact_type, value = wl.normalise_contact(contact)
-        if consent is not True:
-            raise HTTPException(422, wl.CONSENT_ERROR)
-        contact_fp = wl.contact_fingerprint(value)
-        contact_enc = wl.encrypt_contact(value)
+    # A phone number or email is required (owner, 17 Nov), and so is consent.
+    if not isinstance(contact, str) or not contact.strip():
+        raise HTTPException(422, wl.CONTACT_ERROR)
+    contact_type, value = wl.normalise_contact(contact)
+    if consent is not True:
+        raise HTTPException(422, wl.CONSENT_ERROR)
+    contact_fp = wl.contact_fingerprint(value)
+    contact_enc = wl.encrypt_contact(value)
 
     wl.check_bot(token, ip)
 
     wl.purge_expired(db)
-    if contact_fp and db.query(WaitlistEntry.id).filter(
+    if db.query(WaitlistEntry.id).filter(
             WaitlistEntry.place_key == place_key, WaitlistEntry.contact_fp == contact_fp).first():
         db.commit()
         return Response(status_code=204)  # duplicate: ignored, same reply

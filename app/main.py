@@ -46,6 +46,9 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
 )
+# Added last, so it runs first: closed routes never reach CORS or the app.
+from app.prelaunch import PrelaunchGate  # noqa: E402
+app.add_middleware(PrelaunchGate)
 
 app.include_router(users_router)
 app.include_router(auth_router)

@@ -108,7 +108,7 @@ def _authenticate(token: str, db: Session, allow_setup: bool) -> User:
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    if user.role != role:
+    if user.role != role or (app_config.PRELAUNCH_MODE and user.role != "admin"):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",

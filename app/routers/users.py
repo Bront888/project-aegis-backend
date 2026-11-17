@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+from app.prelaunch import admin_only_refusal
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -211,6 +212,8 @@ def login_user(
     db: Session = Depends(get_db),
 ):
     user = crud.authenticate_user(db=db, login_data=login_data)
+    if user is not None and admin_only_refusal(user.role):
+        user = None  # pre-launch: same answer as a wrong password
 
     if user is None:
         _record_failed_admin_login(db, login_data, request)

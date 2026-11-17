@@ -14,7 +14,7 @@ PHONE = "0803 123 4567"
 
 
 def body(g, **kw):
-    b = {**chain(g), "consent": True}
+    b = {**chain(g), "consent": True, "contact": "ada@example.com"}
     b.update(kw)
     return b
 
@@ -39,10 +39,11 @@ def test_join_by_town_id_with_contact(client, geo, db):
     assert "803" not in e.contact_enc and e.contact_fp and len(e.contact_fp) == 64  # encrypted, keyed
 
 
-def test_count_only_without_contact_needs_no_consent(client, geo, db):
-    assert client.post(URL, json={**chain(geo)}).status_code == 204
-    e = db.query(WaitlistEntry).one()
-    assert e.contact_enc is None and e.contact_fp is None and e.role is None
+def test_contact_required(client, geo, db):
+    for b in ({**chain(geo)}, {**chain(geo), "consent": True}, body(geo, contact="   ")):
+        r = client.post(URL, json=b)
+        assert r.status_code == 422 and r.json()["detail"] == waitlist.CONTACT_ERROR
+    assert db.query(WaitlistEntry).count() == 0
 
 
 def test_contact_without_consent_refused_and_not_stored(client, geo, db):
@@ -80,7 +81,8 @@ def test_phone_and_email_normalised_duplicates_ignored(client, geo, db):
 
 
 def test_not_listed_town(client, geo, db):
-    b = {"state_id": geo["benue"].id, "lga_id": geo["oturkpo"].id, "town_name": "  Ugbokolo ", "role": "pharmacy"}
+    b = {"state_id": geo["benue"].id, "lga_id": geo["oturkpo"].id, "town_name": "  Ugbokolo ", "role": "pharmacy",
+         "contact": PHONE, "consent": True}
     assert client.post(URL, json=b).status_code == 204
     e = db.query(WaitlistEntry).one()
     assert e.town_id is None and e.typed_town == "Ugbokolo"
@@ -104,7 +106,8 @@ def test_town_id_and_name_together_refused(client, geo):
 def test_hidden_town_and_wrong_lga_refused(client, geo):
     assert client.post(URL, json=body(geo, **chain(geo, "hidden"))).status_code == 422
     assert client.post(URL, json=body(geo, town_id=geo["ikeja_t"].id)).status_code == 422
-    typed = {"state_id": geo["lagos"].id, "lga_id": geo["oturkpo"].id, "town_name": "Ugbokolo"}
+    typed = {"state_id": geo["lagos"].id, "lga_id": geo["oturkpo"].id, "town_name": "Ugbokolo", "contact": PHONE,
+             "consent": True}
     assert client.post(URL, json=typed).status_code == 422
 
 
@@ -178,9 +181,10 @@ def test_never_in_public_responses(client, geo):
 
 def test_demand_counts_per_town_and_role(client, geo, db):
     client.post(URL, json=body(geo, contact=PHONE, role="patient"))
-    client.post(URL, json=body(geo, role="patient"))
-    client.post(URL, json=body(geo, role="rider"))
-    client.post(URL, json={"state_id": geo["benue"].id, "lga_id": geo["oturkpo"].id, "town_name": "Ugbokolo"})
+    client.post(URL, json=body(geo, contact="b@example.com", role="patient"))
+    client.post(URL, json=body(geo, contact="c@example.com", role="rider"))
+    client.post(URL, json={"state_id": geo["benue"].id, "lga_id": geo["oturkpo"].id, "town_name": "Ugbokolo",
+                           "contact": PHONE, "consent": True})
     r = client.get("/admin/waitlist/demand", headers=h(geo["admin"]))
     assert r.status_code == 200
     d = r.json()
@@ -189,7 +193,7 @@ def test_demand_counts_per_town_and_role(client, geo, db):
     assert top == {"town_id": geo["otukpo"].id, "town": "Otukpo", "listed": True,
                    "lga": {"id": geo["oturkpo"].id, "name": "Oturkpo"},
                    "state": {"id": geo["benue"].id, "name": "Benue"},
-                   "role": "patient", "requests": 2, "with_contact": 1}
+                   "role": "patient", "requests": 2, "with_contact": 2}
     typed = [i for i in d["items"] if not i["listed"]][0]
     assert typed["town"] == "Ugbokolo" and typed["town_id"] is None and typed["role"] is None
     assert "+234" not in r.text and "\"contact\"" not in r.text
@@ -206,7 +210,7 @@ def test_demand_admin_only(client, geo):
 def test_export_owner_only_and_audited(client, geo, db, owner):
     client.post(URL, json=body(geo, contact=PHONE, role="patient"))
     client.post(URL, json=body(geo, contact="Ada@Example.com", role="rider"))
-    client.post(URL, json=body(geo))  # count only: never exported
+    client.post(URL, json=body(geo, contact="x@example.com"))  # another town filter below
     assert client.get("/admin/waitlist/export", headers=h(geo["admin"])).status_code == 403
     assert client.get("/admin/waitlist/export", headers=h(geo["patient"])).status_code == 403
     assert db.query(AdminAuditLog).filter_by(action="waitlist.export").count() == 0
@@ -214,8 +218,8 @@ def test_export_owner_only_and_audited(client, geo, db, owner):
     r = client.get(f"/admin/waitlist/export?town_id={geo['otukpo'].id}", headers=h(owner))
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     d = r.json()
-    assert d["count"] == 2
-    assert {i["contact"] for i in d["items"]} == {"+2348031234567", "ada@example.com"}
+    assert d["count"] == 3
+    assert {i["contact"] for i in d["items"]} == {"+2348031234567", "ada@example.com", "x@example.com"}
     assert set(d["items"][0]) == {"town", "listed", "lga", "state", "role", "contact_type", "contact", "joined_at"}
     assert client.get("/admin/waitlist/export?role=rider", headers=h(owner)).json()["count"] == 1
     logs = db.query(AdminAuditLog).filter_by(action="waitlist.export").all()
