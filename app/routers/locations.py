@@ -80,6 +80,54 @@ def town(town_id: int, response: Response, db: Session = Depends(get_db)):
 
 
 
+
+# ---------- Nearest town (from the phone's location) ----------
+# The coordinates are used for this one lookup only: never stored, never
+# logged (the access-log line is redacted in app.main), never cached.
+
+import math as _math
+
+NG_LAT = (4.0, 14.0)  # Nigeria's bounding box, slightly padded
+NG_LNG = (2.5, 14.8)
+NEAREST_KM = 50.0
+_KM_PER_DEG = 111.32
+OUTSIDE = "Location is outside Nigeria"
+
+
+def _coord(raw: str | None, lo: float, hi: float) -> float:
+    try:
+        v = float(raw) if raw is not None and len(raw) <= 20 else None
+    except ValueError:
+        v = None
+    if v is None or not _math.isfinite(v) or not lo <= v <= hi:
+        raise HTTPException(422, OUTSIDE)
+    return v
+
+
+def _km(lat1, lng1, lat2, lng2) -> float:
+    p1, p2 = _math.radians(lat1), _math.radians(lat2)
+    a = _math.sin((p2 - p1) / 2) ** 2 + _math.cos(p1) * _math.cos(p2) * _math.sin(_math.radians(lng2 - lng1) / 2) ** 2
+    return 2 * 6371.0 * _math.asin(min(1.0, _math.sqrt(a)))
+
+
+@router.get("/nearest-town", response_model=TownDetail)
+def nearest_town(response: Response, lat: str | None = Query(None), lng: str | None = Query(None),
+                 db: Session = Depends(get_db)):
+    """Nearest active town within about 50 km, else 404. Values are parsed by
+    hand so a bad value never comes back in the error."""
+    response.headers["Cache-Control"] = "private, no-store"
+    la, ln = _coord(lat, *NG_LAT), _coord(lng, *NG_LNG)
+    dlat = NEAREST_KM / _KM_PER_DEG
+    dlng = NEAREST_KM / (_KM_PER_DEG * _math.cos(_math.radians(la)))
+    rows = (db.query(Town.id, Town.lat, Town.lng)
+            .filter(Town.active.is_(True), Town.lat.between(la - dlat, la + dlat),
+                    Town.lng.between(ln - dlng, ln + dlng))
+            .all())
+    best = min(((_km(la, ln, r.lat, r.lng), r.id) for r in rows), default=None)
+    if best is None or best[0] > NEAREST_KM:
+        raise HTTPException(404, "No town near you yet")
+    return town_view(db, db.get(Town, best[1]))
+
 # ---------- "My town isn't listed" (pharmacist or courier applicants) ----------
 
 import time as _time

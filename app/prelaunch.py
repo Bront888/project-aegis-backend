@@ -15,7 +15,7 @@ _ID = r"[1-9]\d{0,9}"
 _ALLOW: list[tuple[set[str], re.Pattern]] = [
     ({"GET", "HEAD"}, re.compile(r"^/(health)?$")),
     ({"GET"}, re.compile(r"^/app/min-version$")),
-    ({"GET"}, re.compile(rf"^/locations/(states|states/{_ID}/lgas|lgas/{_ID}/towns|towns/{_ID})$")),
+    ({"GET"}, re.compile(rf"^/locations/(nearest-town|states|states/{_ID}/lgas|lgas/{_ID}/towns|towns/{_ID})$")),
     ({"POST"}, re.compile(r"^/coverage/waitlist$")),
     ({"POST"}, re.compile(r"^/users/login$")),
     ({"GET"}, re.compile(r"^/users/me$")),

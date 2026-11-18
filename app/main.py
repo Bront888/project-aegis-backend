@@ -46,6 +46,22 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
 )
+# The nearest-town query string holds the visitor's coordinates: keep it out
+# of the access log.
+import logging as _logging  # noqa: E402
+
+
+class _RedactLocationQuery(_logging.Filter):
+    def filter(self, record):
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str) \
+                and args[2].startswith("/locations/nearest-town"):
+            record.args = (*args[:2], "/locations/nearest-town?[redacted]", *args[3:])
+        return True
+
+
+_logging.getLogger("uvicorn.access").addFilter(_RedactLocationQuery())
+
 # Added last, so it runs first: closed routes never reach CORS or the app.
 from app.prelaunch import PrelaunchGate  # noqa: E402
 app.add_middleware(PrelaunchGate)
