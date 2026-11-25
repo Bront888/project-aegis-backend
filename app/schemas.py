@@ -171,6 +171,9 @@ class OrderResponse(BaseModel):
     total_kobo: int | None = None
     prescription_review: str | None = None
     payment_allowed: bool | None = None
+    # True once a payment for this order succeeded. Patient, the order's
+    # pharmacy and admins only (so the pharmacist knows when to prepare it).
+    paid: bool | None = None
     commission_kobo: int | None = None
     pharmacy_payout_kobo: int | None = None
 

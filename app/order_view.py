@@ -13,7 +13,7 @@ from app.deliveries import CODE_VISIBLE_STATUSES, delivery_code
 
 from sqlalchemy.orm import Session
 
-from app.models import Order, OrderItem, Prescription, User
+from app.models import Order, OrderItem, Payment, Prescription, User
 from app.schemas import OrderItemOut, OrderResponse
 
 COURIER_MASKED_NAME = "Medicine order"
@@ -41,19 +41,23 @@ def serialize_orders(db: Session, orders: list[Order], viewer: User) -> list[Ord
     ids = [o.id for o in orders if is_catalog_order(o)]
     items_by_order: dict[int, list[OrderItem]] = {}
     rx_by_order: dict[int, Prescription] = {}
+    paid: set[int] = set()
     if ids:
+        paid = {pid for (pid,) in db.query(Payment.order_id)
+                .filter(Payment.order_id.in_(ids), Payment.status == "successful")}
         for item in db.query(OrderItem).filter(OrderItem.order_id.in_(ids)).order_by(OrderItem.id):
             items_by_order.setdefault(item.order_id, []).append(item)
         for rx in db.query(Prescription).filter(Prescription.order_id.in_(ids)):
             rx_by_order[rx.order_id] = rx
-    return [_one(o, viewer, items_by_order.get(o.id, []), rx_by_order.get(o.id)) for o in orders]
+    return [_one(o, viewer, items_by_order.get(o.id, []), rx_by_order.get(o.id), o.id in paid) for o in orders]
 
 
 def serialize_order(db: Session, order: Order, viewer: User) -> OrderResponse:
     return serialize_orders(db, [order], viewer)[0]
 
 
-def _one(order: Order, viewer: User, items: list[OrderItem], rx: Prescription | None) -> OrderResponse:
+def _one(order: Order, viewer: User, items: list[OrderItem], rx: Prescription | None,
+         is_paid: bool = False) -> OrderResponse:
     # Build from the legacy fields only. Validating the ORM object directly
     # would copy every matching column (commission, payout, address...) and
     # leak it to whoever is asking; everything else is opted in below.
@@ -96,6 +100,7 @@ def _one(order: Order, viewer: User, items: list[OrderItem], rx: Prescription | 
         ]
         out.prescription_review = _review_state(order, rx)
         out.payment_allowed = payment_allowed(order, rx)
+        out.paid = is_paid
         out.subtotal_kobo = order.subtotal_kobo
     else:
         out.medicine_name = COURIER_MASKED_NAME
