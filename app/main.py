@@ -16,6 +16,7 @@ from app.routers.courier_jobs import router as courier_jobs_router
 from app.routers.opening import router as opening_router
 from app.routers.app_info import router as app_info_router
 from app.routers.waitlist import router as waitlist_router
+from app.routers.pharmacist_medicines import router as pharmacist_medicines_router
 from app.routers.admin_dispatch import router as admin_dispatch_router
 from app.routers.admin_payouts import router as admin_payouts_router
 from app.routers.admin_locations import router as admin_locations_router
@@ -99,6 +100,7 @@ app.include_router(admin_payments_router)
 app.include_router(webhooks.router)
 app.include_router(app_info_router)
 app.include_router(waitlist_router)
+app.include_router(pharmacist_medicines_router)
 
 
 @app.get("/")
