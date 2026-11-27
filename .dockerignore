@@ -1,9 +1,25 @@
-.venv/
-__pycache__/
-*.pyc
+# Secrets and local settings never enter the image
 .env
-.git/
-.gitignore
-aegis.db
-README.md
-DEVLOG.md
+.env.*
+!.env.example
+# Git, caches, virtual environments
+.git
+.github
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.venv
+venv
+env
+# Local data: databases, dumps, uploads
+*.db
+*.db.*
+*.sqlite
+*.sqlite3
+*.sql
+*.dump
+uploads
+# Docs and editor files
+*.md
+.vscode
+.idea

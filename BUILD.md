@@ -611,6 +611,49 @@ The user does not want repetitive diagnostic command chains. Prefer inspecting t
 
 ---
 
+### Run with Docker (added 27 Nov 2026)
+
+Docker runs the backend the same way on any machine: Python 3.12.7 (the version Render uses) and PostgreSQL 17 (the version Supabase uses). It is for local development only; Render still builds natively and does not use these files.
+
+**Files:** `Dockerfile` (the API, runs as a non-root user, health check on `/health`), `docker-compose.yml` (`db` = PostgreSQL 17, `api` = the backend, `test` = the test suite), `.dockerignore`, `.env.example`, and `.github/workflows/docker-tests.yml` (GitHub runs the container tests on every push to `launch/nov`).
+
+**First run**
+
+```powershell
+cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
+# Edit .env: change SECRET_KEY, POSTGRES_PASSWORD and ADMIN_PASSWORD.
+docker compose up --build     # first build takes a few minutes
+```
+
+- API: http://127.0.0.1:8000 (health: http://127.0.0.1:8000/health, docs: http://127.0.0.1:8000/docs).
+- Migrations and the admin seed run on every start, exactly as on Render (`start.sh`).
+- Stop: `Ctrl+C`, or `docker compose down`. Your data stays in the `pgdata` volume. `docker compose down -v` deletes it (fresh database).
+
+**Tests**
+
+```powershell
+docker compose run --rm test
+```
+
+The `test` service ignores your `.env`, has no network access and uses a throwaway SQLite file, so tests cannot touch your local data or any real service.
+
+**Rules**
+
+- `.env` is never committed and never copied into the image (`.gitignore`, `.dockerignore`). The image contains no secrets; every setting comes in at run time.
+- Paystack **test** keys only (`sk_test_...`). The server refuses a live key unless `APP_ENV=production`, in Docker too.
+- The database (5432) and API (8000) listen on `127.0.0.1` only, so other devices on your network cannot reach them.
+- Never put a production `DATABASE_URL` in your local `.env`; Compose sets the local one anyway.
+
+**Windows notes**
+
+- Install Docker Desktop with the **WSL 2** backend. Windows 10 22H2 or later, or Windows 11.
+- Turn on virtualization in the BIOS/UEFI (Intel VT-x or AMD-V/SVM) if Docker Desktop says it is off.
+- RAM: 8 GB minimum, 16 GB recommended. Disk: keep about 10 GB free for images and the database.
+- Faster file access: clone the repo inside WSL (for example `~/code` in Ubuntu) rather than under `C:\`.
+- `.gitattributes` keeps `start.sh` in Unix line endings. If the API still exits with `/bin/sh^M` or "no such file", run `git config --global core.autocrlf input`, delete the folder and clone again.
+
+---
+
 ## 17. Backend Roadmap — Next Major Capabilities
 
 After the current M4.7 integration checkpoint:

@@ -1,9 +1,68 @@
+# Local development only. Render does NOT use this file (it still builds natively).
+# Start:  docker compose up --build
+# Tests:  docker compose run --rm test
+name: osbront
+
 services:
+  db:
+    image: postgres:17.6-bookworm           # Supabase runs PostgreSQL 17
+    environment:
+      POSTGRES_DB: osbront
+      POSTGRES_USER: osbront
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"              # this computer only, never the network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U osbront -d osbront"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
   api:
     build: .
-    container_name: aegis-api
-    ports:
-      - "8000:8000"
     env_file:
-      - .env
+      - path: .env
+        required: true
+    environment:
+      # Compose sets these so .env cannot point the local API elsewhere.
+      DATABASE_URL: postgresql://osbront:${POSTGRES_PASSWORD}@db:5432/osbront
+      STORAGE_BACKEND: local
+      UPLOAD_DIR: /app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"              # this computer only
+    volumes:
+      - uploads:/app/uploads
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
+
+  # The test suite, isolated from your .env and from the network.
+  test:
+    build: .
+    profiles: ["test"]
+    environment:
+      SECRET_KEY: test-only-not-a-real-secret
+      TEST_DATABASE_URL: sqlite:////tmp/test_aegis.db
+      PYTEST_ADDOPTS: "-p no:cacheprovider"
+    command: ["pytest", "-q"]
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  pgdata:
+  uploads:

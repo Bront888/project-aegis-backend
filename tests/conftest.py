@@ -17,7 +17,7 @@ from app.models import Base
 from app.dependencies import get_db
 
 
-TEST_DATABASE_URL = "sqlite:///./test_aegis.db"
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "sqlite:///./test_aegis.db")
 
 engine = create_engine(
     TEST_DATABASE_URL,

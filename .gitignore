@@ -1,7 +1,17 @@
-.venv/
+# Settings with secrets (only the example is committed)
 .env
-_pycache_/
+.env.*
+!.env.example
+# Python
+.venv/
+venv/
+__pycache__/
 *.pyc
-aegis.db
-test_aegis.db
+.pytest_cache/
+# Local data: databases, dumps, uploads
+*.db
+*.db.*
+*.sqlite
+*.sqlite3
+*.dump
 uploads/
