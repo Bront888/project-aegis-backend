@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 from app.audit import log_admin_action
 from app.checkout import expire_stale_orders
 from app.dependencies import get_db
-from app.models import Order, Payment, Pharmacy, User
-from app.schemas import AdminOrderDetailResponse
+from app.models import Order, OrderItem, Payment, Pharmacy, User
+from app.schemas import AdminOrderDetailResponse, OrderItemOut
 from app.security import require_admin
 
 router = APIRouter(prefix="/admin/orders", tags=["admin-orders"])
@@ -93,7 +93,7 @@ def get_admin_order_detail(
     if patient is None or pharmacy is None:
         raise HTTPException(status_code=404, detail="Order relationship not found")
 
-    payment = db.query(Payment).filter(Payment.order_id == order.id).first()
+    payment = db.query(Payment).filter(Payment.order_id == order.id).first()  # one per order (unique)
 
     # Money and address fields exist only on catalog orders; legacy orders
     # keep their original response shape exactly.
@@ -110,6 +110,10 @@ def get_admin_order_detail(
             commission_kobo=order.commission_kobo,
             pharmacy_payout_kobo=order.pharmacy_payout_kobo,
             courier_payout_kobo=order.courier_payout_kobo,
+            items=[OrderItemOut(medicine_id=i.medicine_id, medicine_name=i.medicine_name,
+                                unit_price_kobo=i.unit_price_kobo, quantity=i.quantity)
+                   for i in db.query(OrderItem).filter(OrderItem.order_id == order.id).order_by(OrderItem.id)],
+            paid=payment is not None and payment.status == "successful",
         )
 
     return AdminOrderDetailResponse(

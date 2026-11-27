@@ -213,6 +213,8 @@ class AdminOrderDetailResponse(BaseModel):
     commission_kobo: int | None = None
     pharmacy_payout_kobo: int | None = None
     courier_payout_kobo: int | None = None
+    items: list["OrderItemOut"] | None = None  # catalog orders only (25 Nov)
+    paid: bool | None = None                    # catalog orders only (25 Nov)
 
 
 class AdminPaymentLedgerItem(BaseModel):

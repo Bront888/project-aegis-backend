@@ -1,5 +1,9 @@
 """Demo data for STAGING only (16 Nov): one pharmacy in Otukpo with stock,
 and three demo accounts, so the whole order flow can be shown end to end.
+25 Nov: two demo orders for the admin Dispatch and Courier payouts screens
+(one paid and waiting for the demo rider, one delivered by the demo rider).
+Their payments are marked provider "demo": no money moved and Paystack was
+not called.
 
 Runs from start.sh when DEMO_SEED=true. Refuses to run in production.
 Idempotent: running it again changes nothing. Passwords come from
@@ -10,6 +14,7 @@ Every name says "Demo" so nobody mistakes it for real data.
 import os
 import sys
 from datetime import date
+from types import SimpleNamespace
 
 from app import config
 from app.database import SessionLocal
@@ -112,9 +117,57 @@ def seed() -> None:
                     emergency_contact_relationship="Demo", emergency_contact_phone="+2348000000009",
                     verification_status="verified"))
         db.commit()
+        demo_orders(db, pharmacy, town)
         print("Demo seed: done")
     finally:
         db.close()
+
+
+DEMO_ORDERS = [
+    # (marker in the address, items, final state)
+    ("DEMO ORDER 1", [("Paracetamol", 2), ("Vitamin C", 1)], "ready_for_delivery"),
+    ("DEMO ORDER 2", [("Ibuprofen", 1), ("Oral Rehydration Salts", 2)], "delivered"),
+]
+
+
+def demo_orders(db, pharmacy: Pharmacy, town: Town) -> None:
+    """Paid demo orders through the real checkout and delivery code, so fees,
+    stock and the rider's ledger are exactly what the app would produce."""
+    from app.checkout import CheckoutError, create_checkout
+    from app.deliveries import complete, delivery_code
+    from app.models import Order, Payment
+
+    patient = db.query(User).filter(User.email == ACCOUNTS[0][1]).first()
+    rider = db.query(User).filter(User.email == ACCOUNTS[2][1]).first()
+    if patient is None or rider is None:
+        return
+    for marker, lines, final in DEMO_ORDERS:
+        address = f"{marker}, 1 Demo Street (not a real address)"
+        if db.query(Order.id).filter(Order.delivery_address == address).first():
+            continue
+        items = []
+        for name, qty in lines:
+            med = db.query(Medicine).filter(Medicine.name == name).first()
+            if med is None:
+                return
+            items.append(SimpleNamespace(medicine_id=med.id, quantity=qty))
+        try:
+            order = create_checkout(db, patient, pharmacy.id, address, items,
+                                    delivery_town_id=town.id, delivery_town=town.name)
+        except CheckoutError as e:  # e.g. the demo pharmacist closed the pharmacy
+            db.rollback()
+            print(f"Demo seed: {marker} skipped ({e.code})")
+            continue
+        db.add(Payment(order_id=order.id, patient_id=patient.id, amount_kobo=order.total_kobo, currency="NGN",
+                       status="successful", provider="demo", provider_reference=f"DEMO-SEED-{order.id}",
+                       idempotency_key=f"demo-seed-{order.id}"))
+        order.status = "ready_for_delivery"
+        order.courier_id = rider.id
+        if final == "delivered":
+            order.status = "out_for_delivery"
+            db.flush()
+            complete(db, order, delivery_code(order))
+        db.commit()
 
 
 if __name__ == "__main__":
