@@ -3,6 +3,10 @@
 Orders are serialised through here so the privacy rules live in one place:
 - delivery address: the patient, the assigned courier, admins. Never a
   pharmacist, never a courier who has not accepted the job.
+- patient phone (30 Nov): the assigned courier only, and only while the
+  delivery is in progress (ready_for_delivery after accepting, or
+  out_for_delivery), so the rider can call before reporting a failed
+  delivery. Gone once the order is delivered or failed.
 - itemised medicines: patient, the order's pharmacy, admins. Never couriers
   (a rider does not need to know what the patient is taking).
 - patient totals: patient and admins. Pharmacist sees the subtotal and its
@@ -17,6 +21,9 @@ from app.models import Order, OrderItem, Payment, Prescription, User
 from app.schemas import OrderItemOut, OrderResponse
 
 COURIER_MASKED_NAME = "Medicine order"
+
+
+COURIER_CALL_STATUSES = frozenset({"ready_for_delivery", "out_for_delivery"})
 
 
 def is_catalog_order(order: Order) -> bool:
@@ -49,7 +56,18 @@ def serialize_orders(db: Session, orders: list[Order], viewer: User) -> list[Ord
             items_by_order.setdefault(item.order_id, []).append(item)
         for rx in db.query(Prescription).filter(Prescription.order_id.in_(ids)):
             rx_by_order[rx.order_id] = rx
-    return [_one(o, viewer, items_by_order.get(o.id, []), rx_by_order.get(o.id), o.id in paid) for o in orders]
+    phones: dict[int, str] = {}
+    if viewer.role == "courier":
+        active = [o for o in orders if o.courier_id == viewer.id and o.status in COURIER_CALL_STATUSES]
+        if active:
+            phones = {uid: phone for uid, phone in db.query(User.id, User.phone_number)
+                      .filter(User.id.in_({o.patient_id for o in active}))}
+    out = [_one(o, viewer, items_by_order.get(o.id, []), rx_by_order.get(o.id), o.id in paid) for o in orders]
+    for o, resp in zip(orders, out):
+        if (viewer.role == "courier" and is_catalog_order(o) and o.courier_id == viewer.id
+                and o.status in COURIER_CALL_STATUSES):
+            resp.patient_phone = phones.get(o.patient_id)
+    return out
 
 
 def serialize_order(db: Session, order: Order, viewer: User) -> OrderResponse:

@@ -159,6 +159,7 @@ class OrderResponse(BaseModel):
     # Additive fields for catalog (checkout) orders. Which of them are
     # filled depends on who is asking; see app/order_view.py.
     delivery_address: str | None = None
+    patient_phone: str | None = None  # assigned courier, delivery in progress only
     delivery_town: str | None = None
     delivery_town_id: int | None = None
     # Patient only, while the order is being prepared or delivered (#3 section 6).
