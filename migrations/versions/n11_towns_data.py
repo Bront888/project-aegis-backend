@@ -32,8 +32,23 @@ def _search(value):
 def upgrade():
     op.add_column("towns", sa.Column("search_name", sa.String(80), nullable=True))
     conn = op.get_bind()
-    for town_id, name in conn.execute(sa.text("SELECT id, name FROM towns")).fetchall():
-        conn.execute(sa.text("UPDATE towns SET search_name = :s WHERE id = :i"), {"s": _search(name), "i": town_id})
+    existing = [(town_id, _search(name))
+                for town_id, name in conn.execute(sa.text("SELECT id, name FROM towns")).fetchall()]
+    if conn.dialect.name == "postgresql":
+        # One statement per 1000 towns: a remote database (Supabase) is too
+        # slow for one round trip per row inside Render's start-up window.
+        for start in range(0, len(existing), 1000):
+            chunk = existing[start:start + 1000]
+            values = ", ".join(f"(:i{n}, :s{n})" for n in range(len(chunk)))
+            params = {}
+            for n, (town_id, search) in enumerate(chunk):
+                params[f"i{n}"], params[f"s{n}"] = town_id, search
+            conn.execute(sa.text(
+                f"UPDATE towns AS t SET search_name = v.s FROM (VALUES {values}) AS v(i, s) "
+                "WHERE t.id = v.i"), params)
+    else:
+        for town_id, search in existing:
+            conn.execute(sa.text("UPDATE towns SET search_name = :s WHERE id = :i"), {"s": search, "i": town_id})
 
     data = Path(__file__).resolve().parents[2] / "app" / "data" / "locations"
     towns = json.loads((data / "ng_towns.json").read_text(encoding="utf-8"))
